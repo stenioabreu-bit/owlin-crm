@@ -5,7 +5,7 @@ const session = require('express-session');
 const fs = require('fs');
 const { db, segredoSessao, dirDados } = require('./src/db');
 const { SQLiteStore, contexto, requireLogin } = require('./src/auth');
-const { cabecalhosSeguranca, auditoriaEscritas } = require('./src/seguranca');
+const { cabecalhosSeguranca, protecaoCsrf, auditoriaEscritas } = require('./src/seguranca');
 
 const app = express();
 const PORTA = process.env.PORTA || 3000;
@@ -25,6 +25,7 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax', maxAge: 12 * 3600 * 1000 }
 }));
 app.use(contexto);
+app.use(protecaoCsrf);
 app.use(auditoriaEscritas);
 
 // Helpers disponíveis em todas as telas
@@ -125,6 +126,11 @@ app.use((err, req, res, next) => {
   res.status(500).render('erro', { titulo: 'Erro interno', mensagem: 'Algo deu errado. Detalhes em data/logs/erros.log e no terminal do servidor.' });
 });
 
-app.listen(PORTA, () => {
-  console.log(`Owlin Digital rodando em http://localhost:${PORTA}`);
-});
+// Rodando direto (npm start) sobe o servidor; importado pelos testes, só exporta o app.
+if (require.main === module) {
+  app.listen(PORTA, () => {
+    console.log(`Owlin Digital rodando em http://localhost:${PORTA}`);
+  });
+}
+
+module.exports = app;

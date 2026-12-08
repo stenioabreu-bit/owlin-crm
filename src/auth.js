@@ -1,4 +1,5 @@
 const session = require('express-session');
+const { db } = require('./db');
 
 // Sessões gravadas no SQLite: o login sobrevive a reinícios do servidor.
 class SQLiteStore extends session.Store {
@@ -47,9 +48,40 @@ function contexto(req, res, next) {
   next();
 }
 
+// Exige login e confere o usuário no banco a cada requisição: quem foi
+// desativado ou trocou a senha perde a sessão na hora, e mudança de nível
+// vale imediatamente (a sessão não é fonte confiável do nível).
 function requireLogin(req, res, next) {
-  if (!req.session || !req.session.usuario) return res.redirect('/login');
+  const s = req.session && req.session.usuario;
+  if (!s) return res.redirect('/login');
+  const u = db.prepare('SELECT id, nome, email, nivel, ativo, sessao_versao FROM usuarios WHERE id = ?').get(s.id);
+  if (!u || !u.ativo || u.sessao_versao !== (s.versao || 0)) {
+    return req.session.regenerate(() => {
+      req.session.flash = 'Sua sessão foi encerrada. Entre novamente.';
+      res.redirect('/login');
+    });
+  }
+  req.session.usuario = dadosSessao(u);
+  res.locals.usuario = req.session.usuario;
   next();
+}
+
+function dadosSessao(u) {
+  return { id: u.id, nome: u.nome, email: u.email, nivel: u.nivel, versao: u.sessao_versao || 0 };
+}
+
+// Inicia a sessão autenticada com um ID novo (evita fixação de sessão).
+function iniciarSessao(req, u, cb) {
+  req.session.regenerate((err) => {
+    if (err) return cb(err);
+    req.session.usuario = dadosSessao(u);
+    cb(null);
+  });
+}
+
+// Derruba todas as sessões abertas do usuário.
+function encerrarSessoesDe(usuarioId) {
+  db.prepare('UPDATE usuarios SET sessao_versao = sessao_versao + 1 WHERE id = ?').run(usuarioId);
 }
 
 const ORDEM = { leitura: 1, equipe: 2, admin: 3 };
@@ -67,4 +99,4 @@ function requireNivel(nivel) {
   };
 }
 
-module.exports = { SQLiteStore, contexto, requireLogin, requireNivel };
+module.exports = { SQLiteStore, contexto, requireLogin, requireNivel, iniciarSessao, encerrarSessoesDe };
