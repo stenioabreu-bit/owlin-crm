@@ -243,7 +243,9 @@ rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) =
     req.session.flash = 'Nenhuma coluna foi ligada a um campo do lead: importação cancelada.';
     return res.redirect('/comercial');
   }
-  const origem = pesquisa ? `Pesquisa de leads (${String(req.body.nome_original || '').slice(0, 120) || 'planilha'})` : null;
+  // Origem curta (aparece na lista); o nome do arquivo fica nas observações
+  const origem = pesquisa ? 'Pesquisa de leads' : null;
+  const arquivoOrigem = String(req.body.nome_original || '').slice(0, 120);
 
   // Na pesquisa, entra da menor para a maior nota: a lista mostra os mais recentes primeiro,
   // então os leads de nota mais alta ficam no topo.
@@ -263,6 +265,7 @@ rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) =
     for (const linha of dados) {
       const lead = montarLead(linha, cab, plano);
       if (!temIdentificacao(lead)) { vazios++; continue; }
+      if (pesquisa && arquivoOrigem) lead.observacoes = [`Planilha: ${arquivoOrigem}`, lead.observacoes].filter(Boolean).join('\n');
       const chaves = chavesLead(lead);
       if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
       chaves.forEach((c) => existentes.add(c));

@@ -28,25 +28,37 @@
   <% if (leads.length === 0) { %>
     <p class="vazio">Nenhum lead<%= q || status ? ' com esse filtro' : ' cadastrado' %>.</p>
   <% } else { %>
-    <table>
-      <thead><tr><th>Lead</th><th>Contato</th><th>Site</th><th>Origem / segmento</th><th>Status</th><th>Produtos sugeridos</th></tr></thead>
+    <%
+      // Nota da Pesquisa de Leads, quando o lead veio de lá (fica nas observações)
+      const notaDe = (l) => { const m = /^Nota: (\d+)/m.exec(l.observacoes || ''); return m ? Number(m[1]) : null; };
+      const temNota = leads.some((l) => notaDe(l) !== null);
+    %>
+    <div class="tabela-rolavel">
+    <table class="tabela-leads">
+      <thead><tr><% if (temNota) { %><th>Nota</th><% } %><th>Lead</th><th>Contato</th><th>Site</th><th>Status</th><th>Produtos sugeridos</th></tr></thead>
       <tbody>
       <% for (const l of leads) { %>
         <% let prods = []; try { prods = JSON.parse(l.produtos_sugeridos || '[]'); } catch {} %>
+        <% const nota = notaDe(l); %>
         <tr>
+          <% if (temNota) { %><td><% if (nota !== null) { %><span class="nota <%= nota >= 80 ? 'alta' : nota >= 50 ? 'media' : '' %>"><%= nota %></span><% } %></td><% } %>
           <td>
             <a href="/comercial/<%= l.id %>"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
-            <% if (l.empresa && l.nome) { %><div class="mini"><%= l.nome %></div><% } %>
+            <div class="mini"><%= [l.empresa && l.nome ? l.nome : null, l.segmento, l.cidade].filter(Boolean).join(' · ') %></div>
           </td>
-          <td class="mini"><%= [l.telefone, l.email].filter(Boolean).join(' · ') || '—' %></td>
-          <td class="mini"><%= l.site || '—' %></td>
-          <td class="mini"><%= [l.origem, l.segmento].filter(Boolean).join(' · ') || '—' %></td>
+          <td class="mini">
+            <% if (l.telefone) { %><div><%= l.telefone %></div><% } %>
+            <% if (l.email) { %><div class="corta" title="<%= l.email %>"><%= l.email %></div><% } %>
+            <% if (!l.telefone && !l.email) { %>—<% } %>
+          </td>
+          <td class="mini"><div class="corta" title="<%= l.site || '' %>"><%= l.site || '—' %></div></td>
           <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span></td>
           <td class="mini"><%= prods.length ? prods.map(p => p.produto).join(', ') : (l.validado_em ? '—' : 'não validado') %></td>
         </tr>
       <% } %>
       </tbody>
     </table>
+    </div>
   <% } %>
 </section>
 
@@ -58,8 +70,8 @@
     <label>Planilha (.csv, .xlsx ou .xls, até 10 MB)
       <input type="file" name="planilha" required accept=".csv,.xlsx,.xls">
     </label>
-    <button type="submit" class="botao primario">Enviar e mapear colunas</button>
-    <span class="mini">A primeira linha da planilha deve ser o cabeçalho. Na próxima tela você confirma qual coluna vira qual campo. Leads duplicados (mesmo e-mail, telefone ou site) são ignorados.</span>
+    <button type="submit" class="botao primario">Enviar planilha</button>
+    <span class="mini">A primeira linha da planilha deve ser o cabeçalho. A planilha da Pesquisa de Leads é reconhecida sozinha; nas outras, as colunas vêm sugeridas e você confere antes de importar. Leads duplicados (mesmo e-mail, telefone ou site) são ignorados.</span>
   </form>
 </section>
 

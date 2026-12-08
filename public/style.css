@@ -210,7 +210,7 @@ td input, td select { padding: 6px 8px; }
 /* Selos (badges) e etiquetas */
 .badge {
   display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px;
-  font-weight: 500; background: var(--f-neutro); color: #c8c8cf;
+  font-weight: 500; background: var(--f-neutro); color: #c8c8cf; white-space: nowrap;
 }
 .status-ativo, .contrato-ativo, .integ-configurada, .brief-validado,
 .hs-saudavel, .badge.parc-paga, .badge.anexo-contrato, .badge.anexo-comprovante,
@@ -322,3 +322,14 @@ hr { border: none; border-top: 1px solid var(--borda); }
 }
 .tabela-mapa select { min-width: 190px; }
 .botao[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* Lista de leads */
+.tabela-rolavel { overflow-x: auto; }
+.tabela-leads td { vertical-align: middle; }
+.tabela-leads .corta { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nota {
+  display: inline-block; min-width: 38px; text-align: center; padding: 3px 8px; border-radius: 8px;
+  font-weight: 700; background: var(--f-neutro); color: #c8c8cf;
+}
+.nota.alta { background: rgba(253, 227, 6, .15); color: var(--amarelo); }
+.nota.media { background: var(--f-aviso); color: var(--aviso); }

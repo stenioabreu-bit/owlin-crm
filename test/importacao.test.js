@@ -102,7 +102,8 @@ test('planilha da Pesquisa de Leads é reconhecida e importada sem mapear coluna
   assert.strictEqual(a.email, 'a@fabrica-a.invalid');
   assert.strictEqual(a.instagram, '@fabricaa');
   assert.strictEqual(a.cidade, 'Cidade A');
-  assert.match(a.origem, /^Pesquisa de leads \(PESQUISA \(Fábrica\)\.xlsx\)$/);
+  assert.strictEqual(a.origem, 'Pesquisa de leads');
+  assert.match(a.observacoes, /^Planilha: PESQUISA \(Fábrica\)\.xlsx$/m);
   assert.match(a.observacoes, /^Nota: 100$/m);
   assert.match(a.observacoes, /^Análise: PERFIL: teste A$/m);
   assert.match(a.observacoes, /^CNPJ: 00\.000\.000\/0001-00$/m);
