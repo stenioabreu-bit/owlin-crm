@@ -1,0 +1,226 @@
+/* Visual das apresentações de prospecção OWLIN — segue o Manual de Identidade v1
+   (biblioteca/owlin/manual-de-marca-v1.pdf): cores #06070E, #FCF8F9, #FDE306,
+   marrons #9B6141 e #774020, verde #012A22; fontes Outfit (principal) e
+   Source Serif 4 (apoio). Cada página = 1280 x 720 (16:9). */
+
+@page { size: 1280px 720px; margin: 0; }
+
+:root {
+  --amarelo: #fde306;
+  --preto: #06070e;
+  --branco: #fcf8f9;
+  --marrom: #9b6141;
+  --marrom-escuro: #774020;
+  --verde: #012a22;
+  --grafite: #0f1018;
+  --linha: #23242c;
+  --texto: #fcf8f9;
+  --suave: #9a9aa2;
+  --alerta: #ff5a4e;
+  --ok: #7ad67a;
+  --serifa: "Source Serif 4", Georgia, serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #222; }
+body {
+  font-family: "Outfit", "Segoe UI", Arial, sans-serif;
+  color: var(--texto);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pagina {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background: var(--preto);
+  padding: 72px 88px 64px;
+  display: flex;
+  flex-direction: column;
+  page-break-after: always;
+  break-after: page;
+}
+@media screen { .pagina { margin: 24px auto; box-shadow: 0 6px 30px rgba(0,0,0,.5); } }
+
+/* Topo e rodapé discretos */
+.topo {
+  position: absolute; top: 30px; left: 88px; right: 88px;
+  display: flex; justify-content: space-between;
+  font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--suave);
+}
+.topo b { color: var(--amarelo); font-weight: 700; }
+.topo i, .marca i { font-style: normal; color: var(--amarelo); margin: 0 4px; }
+.topo > span { display: flex; align-items: center; gap: 6px; }
+
+/* Coruja do logo (só a parte de cima da imagem, sem a palavra OWLIN) */
+.coruja { overflow: hidden; flex: none; }
+.coruja img { width: 100%; display: block; }
+.coruja.mini { width: 22px; height: 16px; margin-right: 6px; }
+.coruja.grande { position: absolute; right: 70px; top: 130px; width: 400px; height: 291px; }
+
+/* Faixa de investimento (página 10) */
+.investimento {
+  margin-top: auto; padding: 22px 28px; border-left: 6px solid var(--amarelo);
+  background: var(--grafite); border-radius: 0 14px 14px 0;
+  font-family: var(--serifa); font-size: 26px; line-height: 1.3; color: var(--texto);
+}
+
+/* Logo e conceito no fechamento */
+.logo-final { width: 260px; display: block; margin-bottom: 18px; }
+.conceito { font-family: var(--serifa); font-style: italic; font-size: 34px; color: var(--amarelo); }
+.rodape {
+  position: absolute; bottom: 26px; left: 88px; right: 88px;
+  display: flex; justify-content: space-between; font-size: 13px; color: #555;
+}
+
+/* Títulos */
+.rotulo {
+  font-size: 15px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--amarelo); margin-bottom: 14px;
+}
+h1 { font-size: 64px; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; }
+h2 { font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: -.015em; margin-bottom: 34px; max-width: 1000px; }
+h3 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+p, li { font-size: 19px; line-height: 1.45; color: #d6d6d6; }
+.destaque { color: var(--amarelo); }
+strong { color: #fff; font-weight: 700; }
+.suave { color: var(--suave); }
+
+/* Faixa amarela vertical de marca */
+.faixa { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: var(--amarelo); }
+
+/* 1. Capa */
+.capa { justify-content: flex-end; padding-bottom: 96px; }
+.capa .marca-topo { position: absolute; top: 64px; left: 88px; }
+.capa h1 { font-size: 66px; max-width: 760px; }
+.capa .marca { font-size: 18px; letter-spacing: .14em; }
+.capa .marca-topo { color: var(--texto); }
+.capa .para { margin-top: 34px; font-size: 20px; color: var(--suave); font-family: var(--serifa); }
+.capa .para strong { color: var(--texto); }
+.capa .circulo {
+  position: absolute; right: -160px; top: -160px; width: 560px; height: 560px;
+  border-radius: 50%; border: 2px solid var(--amarelo); opacity: .35;
+}
+.capa .circulo.dois { right: -60px; top: -60px; width: 360px; height: 360px; opacity: .18; background: var(--amarelo); border: 0; }
+
+/* Marca OWLIN (texto ou logo) */
+.marca { font-weight: 800; font-size: 28px; letter-spacing: .12em; color: var(--amarelo); }
+.marca img { height: 40px; display: block; }
+
+/* Grades */
+.grade { display: grid; gap: 18px; flex: 1; align-content: start; }
+.g2 { grid-template-columns: repeat(2, 1fr); }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+.g5 { grid-template-columns: repeat(5, 1fr); }
+
+.cartao {
+  background: var(--grafite); border: 1px solid var(--linha); border-radius: 14px;
+  padding: 22px 24px;
+}
+.cartao.foco { border-color: var(--amarelo); }
+.cartao p { font-size: 17px; }
+
+/* 2. Diagnóstico */
+.canal { display: flex; align-items: center; gap: 10px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); margin-bottom: 10px; }
+.bola { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.bola.critico { background: var(--alerta); }
+.bola.atencao { background: var(--amarelo); }
+.bola.ok { background: var(--ok); }
+.legenda-status { display: flex; gap: 22px; margin-top: 16px; font-size: 14px; color: var(--suave); }
+.legenda-status span { display: flex; align-items: center; gap: 8px; }
+
+/* 3. Vazamentos */
+.vazamento { display: flex; gap: 22px; padding: 16px 0; border-bottom: 1px solid var(--linha); }
+.vazamento:last-child { border-bottom: 0; }
+.vazamento .num { font-size: 40px; font-weight: 800; color: var(--amarelo); line-height: 1; min-width: 60px; }
+.vazamento h3 { margin-bottom: 4px; }
+.vazamento p { font-size: 17px; }
+
+/* 4. Custo */
+.frase-grande { font-size: 50px; font-weight: 800; line-height: 1.12; letter-spacing: -.02em; max-width: 1050px; margin-bottom: 36px; }
+.lista-traco li { list-style: none; padding-left: 30px; position: relative; margin-bottom: 12px; }
+.lista-traco li::before { content: ""; position: absolute; left: 0; top: 14px; width: 16px; height: 3px; background: var(--amarelo); }
+
+/* 5. Método */
+.metodo { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; position: relative; flex: 1; align-content: start; }
+.metodo::before { content: ""; position: absolute; top: 27px; left: 28px; right: 28px; height: 2px; background: var(--linha); }
+.etapa { position: relative; }
+.etapa .n {
+  width: 56px; height: 56px; border-radius: 50%; background: var(--preto); border: 2px solid var(--amarelo);
+  color: var(--amarelo); font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; position: relative;
+}
+.etapa h3 { font-size: 21px; }
+.etapa p { font-size: 15.5px; }
+.etapa .aplicacao { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); color: var(--amarelo); font-size: 15px; }
+
+/* 6. Operação */
+.servico { display: grid; grid-template-columns: 300px 1fr 150px; gap: 24px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--linha); }
+.servico .nome { font-size: 20px; font-weight: 700; }
+.servico.foco .nome { color: var(--amarelo); }
+.servico p { font-size: 17px; }
+.servico .etiqueta { justify-self: end; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); border: 1px solid var(--linha); border-radius: 99px; padding: 5px 12px; }
+
+/* 7. Prova */
+.case img { width: 100%; height: 190px; object-fit: cover; border-radius: 10px; margin-bottom: 16px; background: #1a1a1a; }
+.case .resultado { font-size: 21px; font-weight: 700; color: #fff; margin-bottom: 12px; }
+.numeros { display: flex; gap: 24px; margin-bottom: 12px; }
+.numeros b { display: block; font-size: 30px; color: var(--amarelo); font-weight: 800; }
+.numeros span { font-size: 13px; color: var(--suave); }
+.depoimento { font-style: italic; font-size: 16px; }
+
+/* 8. Equipe */
+.pessoa { text-align: left; }
+.foto { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 3px solid var(--amarelo); margin-bottom: 18px; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 800; color: var(--amarelo); background: #151515; }
+.pessoa .funcao { color: var(--amarelo); font-size: 15px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 10px; }
+
+/* 9. Plano 30/60/90 */
+.fase .periodo { font-size: 46px; font-weight: 800; color: var(--amarelo); line-height: 1; }
+.fase .sub { font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--suave); margin: 6px 0 18px; }
+.fase li { font-size: 17px; margin-bottom: 8px; }
+.fase ul { padding-left: 18px; }
+
+/* 10. Investimento */
+.preco { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--linha); gap: 24px; }
+.preco .item { font-size: 20px; font-weight: 600; }
+.preco .item small { display: block; font-size: 15px; color: var(--suave); font-weight: 400; }
+.preco .valor { font-size: 28px; font-weight: 800; color: var(--amarelo); white-space: nowrap; }
+.colunas { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; flex: 1; }
+.mini h3 { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: var(--suave); margin: 0 0 8px; }
+.mini p, .mini li { font-size: 16px; }
+.mini ul { padding-left: 18px; margin-bottom: 16px; }
+.mini > div { margin-bottom: 14px; }
+
+/* 11. Próximo passo */
+.cta { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.horarios { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 36px; max-width: 900px; }
+.horario { border: 2px solid var(--amarelo); border-radius: 16px; padding: 24px 28px; }
+.horario .op { font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--amarelo); }
+.horario .quando { font-size: 28px; font-weight: 700; margin-top: 6px; }
+.resposta { margin-top: 26px; font-size: 19px; color: var(--suave); }
+
+/* 12. Fechamento */
+.fechamento { justify-content: center; background: radial-gradient(circle at 85% 30%, rgba(155,97,65,.22), transparent 55%), var(--preto); }
+.fechamento .grande { font-size: 120px; font-weight: 800; letter-spacing: .06em; line-height: 1; color: var(--amarelo); }
+.fechamento .grande img { height: 120px; }
+.fechamento .contatos { display: flex; gap: 40px; margin-top: 44px; font-size: 21px; font-weight: 600; flex-wrap: wrap; }
+.fechamento .contatos span { display: block; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--suave); }
+.fechamento .assinatura { position: absolute; bottom: 60px; left: 88px; font-size: 22px; font-weight: 700; }
+.fechamento .assinatura::before { content: ""; display: block; width: 60px; height: 4px; background: var(--amarelo); margin-bottom: 16px; }
+
+/* Selo de rascunho */
+.rascunho::after {
+  content: "RASCUNHO · NÃO ENVIAR";
+  position: absolute; right: 88px; bottom: 24px;
+  background: var(--alerta); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .14em;
+  padding: 6px 16px; border-radius: 6px;
+}
+
+/* Muitos itens: letra menor para caber na página */
+.fase.denso li { font-size: 15px; margin-bottom: 5px; }
+.colunas.denso .lista-traco li { font-size: 17px; margin-bottom: 7px; }
+.colunas.denso .lista-traco li::before { top: 11px; }
+.colunas.denso .mini li { font-size: 14px; }
+.colunas.denso .mini ul { margin-bottom: 8px; }

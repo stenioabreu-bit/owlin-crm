@@ -121,6 +121,7 @@ app.use(require('./src/rotas/integracoes'));
 app.use(require('./src/rotas/usuarios'));
 app.use(require('./src/rotas/conta'));
 app.use(require('./src/rotas/logs'));
+app.use(require('./src/rotas/pdf-builder'));
 
 app.use((req, res) => {
   res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' });

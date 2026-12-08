@@ -23,6 +23,7 @@
       <a href="/servicos" class="<%= (typeof ativo !== 'undefined' && ativo === 'servicos') ? 'ativo' : '' %>">Serviços</a>
       <a href="/integracoes" class="<%= (typeof ativo !== 'undefined' && ativo === 'integracoes') ? 'ativo' : '' %>">Integrações</a>
       <a href="/etiquetas" class="<%= (typeof ativo !== 'undefined' && ativo === 'etiquetas') ? 'ativo' : '' %>">Etiquetas</a>
+      <a href="/pdf-builder">PDF Builder</a>
       <% if (usuario.nivel === 'admin') { %>
         <a href="/usuarios" class="<%= (typeof ativo !== 'undefined' && ativo === 'usuarios') ? 'ativo' : '' %>">Usuários</a>
         <a href="/logs" class="<%= (typeof ativo !== 'undefined' && ativo === 'logs') ? 'ativo' : '' %>">Logs</a>

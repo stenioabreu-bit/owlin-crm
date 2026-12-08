@@ -111,6 +111,12 @@ Cada usuário ativa ali a **verificação em duas etapas**: instala um aplicativ
 #### Logs (só Administrador)
 Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloqueios), toda ação de escrita feita no sistema (quem, quando, de qual IP, em qual tela — valores sensíveis aparecem como [oculto]) e os eventos de segurança (ativação/desativação de 2FA). Com busca e filtro por usuário. As ações financeiras detalhadas também aparecem na tela Financeiro; erros internos ficam em `data/logs/erros.log`.
 
+#### PDF Builder
+Monta as apresentações de prospecção da OWLIN (12 páginas, tema escuro) e gera o PDF. É o antigo app "OWLIN Apresentações", agora dentro do CRM: abre pelo link **PDF Builder** no menu e tem as abas Apresentações e Biblioteca. A apresentação é preenchida passo a passo, com a prévia ao lado e salvamento automático. O **rascunho** sai sempre (com o selo "RASCUNHO · NÃO ENVIAR"); o **PDF final** só sai sem pendências: sem preço (R$), sem etiquetas [NÃO SEI]/[ESTIMATIVA]/[FATO], com cases autorizados e textos aprovados. Os PDFs ficam guardados no CRM e abrem pelo próprio card da empresa.
+- Leitura vê e baixa; Equipe cria, edita, gera e arquiva (arquivar não apaga); só o Administrador edita a Biblioteca (contatos, equipe, cases) e importa.
+- **Primeira vez:** o Administrador importa o .zip da pasta do app antigo (com as pastas `biblioteca` e `empresas`) na aba Biblioteca. A biblioteca é substituída; apresentações que já existem no CRM não são mexidas.
+- A biblioteca (fotos da equipe, preços internos, manual de marca) **não fica no GitHub**, porque o repositório é público: ela só existe nos dados do CRM (`data/apresentacoes/`), junto do backup.
+
 ### Boas práticas
 
 - Registre a interação no dia em que aconteceu (o campo de data permite ajustar).
