@@ -155,6 +155,32 @@ function auditoriaEscritas(req, res, next) {
   next();
 }
 
+// ---- Primeiro acesso ----
+// Enquanto não existe nenhum usuário, criar o administrador exige um código que
+// só aparece na janela do CRM / no registro da hospedagem. Assim, quem achar o
+// endereço do CRM antes da configuração não consegue se tornar administrador.
+let codigoSetup = null;
+
+function codigoPrimeiroAcesso() {
+  if (!codigoSetup) {
+    codigoSetup = Array.from(crypto.randomBytes(12)).map((b) => ALFABETO32[b % 32]).join('');
+    const visivel = codigoSetup.match(/.{4}/g).join('-');
+    console.log('\n  ================ PRIMEIRO ACESSO ================');
+    console.log(`  Código para criar o administrador: ${visivel}`);
+    console.log('  (vale até o administrador ser criado ou o CRM reiniciar)');
+    console.log('  =================================================\n');
+  }
+  return codigoSetup;
+}
+
+function conferirCodigoPrimeiroAcesso(digitado) {
+  const esperado = Buffer.from(codigoPrimeiroAcesso());
+  const d = Buffer.from(String(digitado || '').toUpperCase().replace(/[^A-Z2-7]/g, ''));
+  return d.length === esperado.length && crypto.timingSafeEqual(d, esperado);
+}
+
+function encerrarPrimeiroAcesso() { codigoSetup = null; }
+
 // ---- Redefinição de senha ----
 // O link leva um token aleatório; no banco fica só o hash SHA-256 dele, então
 // quem lê o banco (ou um backup) não consegue usar links pendentes.
@@ -198,6 +224,7 @@ function aplicarNovaSenha(usuarioId, senhaHash) {
 }
 
 module.exports = {
+  codigoPrimeiroAcesso, conferirCodigoPrimeiroAcesso, encerrarPrimeiroAcesso,
   criarPedidoRedefinicao, buscarPedidoRedefinicao, aplicarNovaSenha, hashToken,
   gerarSegredoTotp, codigoTotp, verificarTotp, urlTotp,
   bloqueioRestante, registrarFalha, limparFalhas,

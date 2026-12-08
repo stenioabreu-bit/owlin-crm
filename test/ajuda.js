@@ -8,7 +8,7 @@ const path = require('path');
 
 const SENHA = 'senha-teste-123';
 
-async function iniciarAmbiente() {
+async function iniciarAmbiente({ semUsuarios = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owlin-teste-'));
   process.env.DADOS_DIR = dir;
   delete process.env.CHAVE_CREDENCIAIS;
@@ -17,14 +17,15 @@ async function iniciarAmbiente() {
   const { db } = require('../src/db');
   const app = require('../server');
 
-  const hash = bcrypt.hashSync(SENHA, 4);
-  const ins = db.prepare('INSERT INTO usuarios (nome, email, senha_hash, nivel) VALUES (?, ?, ?, ?)');
-  const ids = {
-    admin: ins.run('Admin', 'admin@teste.local', hash, 'admin').lastInsertRowid,
-    equipe: ins.run('Equipe', 'equipe@teste.local', hash, 'equipe').lastInsertRowid,
-    leitura: ins.run('Leitura', 'leitura@teste.local', hash, 'leitura').lastInsertRowid,
-    cliente: db.prepare("INSERT INTO clientes (nome) VALUES ('Cliente Fictício')").run().lastInsertRowid
-  };
+  const ids = {};
+  if (!semUsuarios) {
+    const hash = bcrypt.hashSync(SENHA, 4);
+    const ins = db.prepare('INSERT INTO usuarios (nome, email, senha_hash, nivel) VALUES (?, ?, ?, ?)');
+    ids.admin = ins.run('Admin', 'admin@teste.local', hash, 'admin').lastInsertRowid;
+    ids.equipe = ins.run('Equipe', 'equipe@teste.local', hash, 'equipe').lastInsertRowid;
+    ids.leitura = ins.run('Leitura', 'leitura@teste.local', hash, 'leitura').lastInsertRowid;
+    ids.cliente = db.prepare("INSERT INTO clientes (nome) VALUES ('Cliente Fictício')").run().lastInsertRowid;
+  }
 
   const servidor = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
   const base = `http://127.0.0.1:${servidor.address().port}`;
@@ -45,7 +46,7 @@ async function iniciarAmbiente() {
       const r = await fetch(base + caminho, { method: metodo, headers: h, body, redirect: 'manual' });
       const sc = r.headers.get('set-cookie');
       if (sc) cookie = sc.split(';')[0];
-      return { status: r.status, local: r.headers.get('location'), texto: await r.text() };
+      return { status: r.status, local: r.headers.get('location'), cookieBruto: sc, texto: await r.text() };
     }
     return {
       get: (c, h) => req('GET', c, null, h),

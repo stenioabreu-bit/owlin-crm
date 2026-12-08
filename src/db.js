@@ -7,7 +7,13 @@ const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
-const dirDados = process.env.DADOS_DIR || path.join(__dirname, '..', 'data');
+// Pasta dos dados: DADOS_DIR, ou o volume da Railway (hospedagem), ou data/ no projeto.
+const naRailway = !!(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
+if (naRailway && !process.env.DADOS_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+  // Sem volume, o disco da Railway é apagado a cada publicação: os dados se perderiam.
+  throw new Error('Na Railway o CRM precisa de um volume (montado em /data) para guardar os dados.');
+}
+const dirDados = process.env.DADOS_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, '..', 'data');
 if (!fs.existsSync(dirDados)) fs.mkdirSync(dirDados, { recursive: true });
 
 const db = new DatabaseSync(path.join(dirDados, 'owlin.db'));

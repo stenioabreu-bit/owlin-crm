@@ -2,7 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
 const { bloqueioRestante, registrarFalha, limparFalhas, verificarTotp, auditar,
-  buscarPedidoRedefinicao, aplicarNovaSenha } = require('../seguranca');
+  buscarPedidoRedefinicao, aplicarNovaSenha,
+  codigoPrimeiroAcesso, conferirCodigoPrimeiroAcesso, encerrarPrimeiroAcesso } = require('../seguranca');
 const { iniciarSessao } = require('../auth');
 
 const rotas = express.Router();
@@ -11,25 +12,32 @@ const rotas = express.Router();
 rotas.get('/setup', (req, res) => {
   const total = db.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n;
   if (total > 0) return res.redirect('/login');
-  res.render('setup', { titulo: 'Primeiro acesso', erro: null });
+  codigoPrimeiroAcesso(); // garante que o código esteja na janela/registro do servidor
+  res.render('setup', { titulo: 'Primeiro acesso', erro: null, valores: {} });
 });
 
 rotas.post('/setup', (req, res) => {
   const total = db.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n;
   if (total > 0) return res.redirect('/login');
-  const { nome, email, senha, senha2 } = req.body;
-  if (!nome || !email || !senha) {
-    return res.render('setup', { titulo: 'Primeiro acesso', erro: 'Preencha todos os campos.' });
+  const { nome, email, senha, senha2, codigo } = req.body;
+  const valores = { nome, email };
+  const tela = (status, erro) => res.status(status).render('setup', { titulo: 'Primeiro acesso', erro, valores });
+  const minutos = bloqueioRestante(null, req.ip);
+  if (minutos > 0) return tela(429, `Muitas tentativas. Aguarde ${minutos} minuto(s) e tente de novo.`);
+  if (!conferirCodigoPrimeiroAcesso(codigo)) {
+    registrarFalha(null, req.ip);
+    auditar(req, 'primeiro acesso: código incorreto');
+    return tela(401, 'Código de primeiro acesso incorreto. Ele aparece na janela do CRM ou no registro da hospedagem.');
   }
-  if (senha.length < 8) {
-    return res.render('setup', { titulo: 'Primeiro acesso', erro: 'A senha precisa ter pelo menos 8 caracteres.' });
-  }
-  if (senha !== senha2) {
-    return res.render('setup', { titulo: 'Primeiro acesso', erro: 'As senhas não conferem.' });
-  }
+  if (!nome || !email || !senha) return tela(400, 'Preencha todos os campos.');
+  if (senha.length < 8) return tela(400, 'A senha precisa ter pelo menos 8 caracteres.');
+  if (senha !== senha2) return tela(400, 'As senhas não conferem.');
   const hash = bcrypt.hashSync(senha, 10);
   db.prepare('INSERT INTO usuarios (nome, email, senha_hash, nivel) VALUES (?, ?, ?, ?)')
     .run(nome.trim(), email.trim().toLowerCase(), hash, 'admin');
+  encerrarPrimeiroAcesso();
+  limparFalhas(null, req.ip);
+  auditar(req, 'administrador inicial criado', email.trim().toLowerCase());
   req.session.flash = 'Administrador criado. Faça login para começar.';
   res.redirect('/login');
 });
