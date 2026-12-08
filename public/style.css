@@ -314,3 +314,11 @@ hr { border: none; border-top: 1px solid var(--borda); }
   .grupo-menu { width: 100%; padding-top: 8px; }
   main { padding: 20px; }
 }
+
+/* Importação de leads */
+.selo-ok {
+  background: var(--f-ok); border: 1px solid rgba(122, 214, 122, .35); color: var(--ok);
+  padding: 11px 15px; border-radius: 10px; margin: 0 0 18px;
+}
+.tabela-mapa select { min-width: 190px; }
+.botao[disabled] { opacity: .5; cursor: not-allowed; }

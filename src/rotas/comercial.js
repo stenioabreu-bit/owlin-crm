@@ -32,7 +32,16 @@ const CAMPOS_LEAD = {
 };
 
 function lerPlanilha(caminho) {
-  const wb = XLSX.readFile(caminho, { raw: false });
+  // CSV: aceita UTF-8 (com ou sem BOM) e o padrão do Excel no Windows (ANSI/latin1)
+  let wb;
+  if (path.extname(caminho).toLowerCase() === '.csv') {
+    const buf = fs.readFileSync(caminho);
+    let texto;
+    try { texto = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { texto = new TextDecoder('windows-1252').decode(buf); }
+    wb = XLSX.read(texto.replace(/^\uFEFF/, ''), { type: 'string', raw: false });
+  } else {
+    wb = XLSX.readFile(caminho, { raw: false });
+  }
   const ws = wb.Sheets[wb.SheetNames[0]];
   const linhas = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
     .map((l) => l.map((c) => String(c).trim()))
@@ -105,6 +114,75 @@ rotas.post('/comercial', requireNivel('equipe'), (req, res) => {
 });
 
 // ---- Importação ----
+// Planilha da "Pesquisa de Leads" (projeto pesquisa-com-agentes): formato fixo, reconhecido
+// pelo cabeçalho e importado sem mapear nada. As colunas sem campo próprio no lead (nota,
+// análise, CNPJ, ferramentas...) vão para as observações, uma por linha.
+const PESQUISA = {
+  obrigatorias: ['Nota', 'Empresa', 'Site', 'Análise'],
+  campos: { Empresa: 'empresa', Site: 'site', Segmento: 'segmento', Cidade: 'cidade', 'E-mail': 'email', Instagram: 'instagram' },
+  telefone: ['Telefone', 'WhatsApp'], // o primeiro preenchido
+  // texto de link que não serve fora da planilha
+  semValor: ['Anúncios no Google', 'Anúncios na Meta', 'Site de quem fez']
+};
+
+const ehPesquisa = (cab) => PESQUISA.obrigatorias.every((c) => cab.includes(c));
+
+// Nome do arquivo como o usuário vê (o navegador envia em UTF-8; o multer lê como latin1)
+const nomeLegivel = (n) => { try { return Buffer.from(n, 'latin1').toString('utf8'); } catch { return n; } };
+
+// Monta o plano da importação: { campo do lead: índice da coluna } + colunas que viram observações
+function planoPesquisa(cab) {
+  const mapa = {};
+  for (const [col, campo] of Object.entries(PESQUISA.campos)) if (cab.includes(col)) mapa[campo] = cab.indexOf(col);
+  const usadas = new Set([...Object.values(mapa), ...PESQUISA.telefone.map((c) => cab.indexOf(c)).slice(0, 1)]);
+  const extras = cab.map((c, i) => i).filter((i) => !usadas.has(i) && cab[i] && !PESQUISA.semValor.includes(cab[i]));
+  return { mapa, extras, telefones: PESQUISA.telefone.map((c) => cab.indexOf(c)).filter((i) => i >= 0) };
+}
+
+function planoManual(cab, body) {
+  const mapa = {};
+  for (let i = 0; i < cab.length; i++) {
+    const campo = body['coluna_' + i];
+    if (campo && CAMPOS_LEAD[campo] && !(campo in mapa)) mapa[campo] = i;
+  }
+  const usadas = new Set(Object.values(mapa));
+  const extras = body.guardar_extras ? cab.map((c, i) => i).filter((i) => !usadas.has(i)) : [];
+  return { mapa, extras, telefones: [] };
+}
+
+function planoSugerido(cab) {
+  const mapa = {};
+  cab.forEach((c, i) => { const campo = sugerirCampo(c); if (campo && !(campo in mapa)) mapa[campo] = i; });
+  return mapa;
+}
+
+// Linha da planilha → lead (só campos preenchidos)
+function montarLead(linha, cab, plano) {
+  const lead = {};
+  for (const [campo, i] of Object.entries(plano.mapa)) lead[campo] = (linha[i] || '').trim() || null;
+  if (!lead.telefone) lead.telefone = plano.telefones.map((i) => (linha[i] || '').trim()).find(Boolean) || null;
+  const obs = plano.extras
+    .map((i) => [cab[i] || `Coluna ${i + 1}`, (linha[i] || '').trim()])
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}: ${v}`);
+  if (obs.length) lead.observacoes = [lead.observacoes, ...obs].filter(Boolean).join('\n');
+  return lead;
+}
+
+function chavesLead(lead) {
+  return [lead.email, lead.telefone, lead.site].filter(Boolean).map(normalizarChave);
+}
+
+function chavesExistentes() {
+  const existentes = new Set();
+  for (const l of db.prepare('SELECT email, telefone, site FROM leads').all()) {
+    for (const v of [l.email, l.telefone, l.site]) if (v) existentes.add(normalizarChave(v));
+  }
+  return existentes;
+}
+
+const temIdentificacao = (l) => l.nome || l.empresa || l.email || l.telefone || l.site;
+
 rotas.post('/comercial/importar', requireNivel('equipe'), uploadPlanilha.single('planilha'), (req, res) => {
   if (!req.file) {
     req.session.flash = 'Envie uma planilha .csv, .xlsx ou .xls (até 10 MB).';
@@ -121,11 +199,30 @@ rotas.post('/comercial/importar', requireNivel('equipe'), uploadPlanilha.single(
     req.session.flash = 'A planilha precisa de uma linha de cabeçalho e ao menos um lead.';
     return res.redirect('/comercial');
   }
+  const cab = linhas[0];
+  const pesquisa = ehPesquisa(cab);
+  const plano = pesquisa ? planoPesquisa(cab) : { mapa: planoSugerido(cab), extras: [], telefones: [] };
+
+  // Prévia: quantos entram, quantos já existem, quantos sem contato
+  const existentes = chavesExistentes();
+  const leads = linhas.slice(1).map((l) => montarLead(l, cab, plano)).filter(temIdentificacao);
+  const resumo = { total: leads.length, duplicados: 0, semContato: 0 };
+  for (const l of leads) {
+    if (chavesLead(l).some((c) => existentes.has(c))) resumo.duplicados++;
+    if (!l.telefone && !l.email) resumo.semContato++;
+  }
+  const iNota = cab.indexOf('Nota');
+  const amostra = linhas.slice(1)
+    .map((l) => ({ lead: montarLead(l, cab, plano), nota: iNota >= 0 ? l[iNota] : '' }))
+    .filter((x) => temIdentificacao(x.lead))
+    .sort((a, b) => (Number(b.nota) || 0) - (Number(a.nota) || 0))
+    .slice(0, 5);
+
   res.render('leads-importar', {
     titulo: 'Importar leads', ativo: 'comercial',
-    arquivo: req.file.filename, nomeOriginal: req.file.originalname,
-    cabecalhos: linhas[0], exemplo: linhas[1], totalLinhas: linhas.length - 1,
-    CAMPOS_LEAD, sugerirCampo
+    arquivo: req.file.filename, nomeOriginal: nomeLegivel(req.file.originalname),
+    cabecalhos: cab, exemplo: linhas[1], pesquisa, resumo, amostra,
+    mapaSugerido: plano.mapa, CAMPOS_LEAD
   });
 });
 
@@ -138,42 +235,46 @@ rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) =
   }
   let linhas;
   try { linhas = lerPlanilha(caminho); } finally { fs.unlinkSync(caminho); }
-  const cabecalhos = linhas[0];
-  // mapeamento: body.coluna_<i> = campo do sistema (ou vazio = ignorar)
-  const mapa = [];
-  for (let i = 0; i < cabecalhos.length; i++) {
-    const campo = req.body['coluna_' + i];
-    if (campo && CAMPOS_LEAD[campo]) mapa.push([i, campo]);
-  }
-  if (mapa.length === 0) {
-    req.session.flash = 'Nenhuma coluna foi mapeada — importação cancelada.';
+  const cab = linhas[0];
+  // O formato da pesquisa é conferido de novo aqui (não confia no formulário)
+  const pesquisa = ehPesquisa(cab) && req.body.manual !== '1';
+  const plano = pesquisa ? planoPesquisa(cab) : planoManual(cab, req.body);
+  if (Object.keys(plano.mapa).length === 0) {
+    req.session.flash = 'Nenhuma coluna foi ligada a um campo do lead: importação cancelada.';
     return res.redirect('/comercial');
   }
-  // chaves já existentes para deduplicação
-  const existentes = new Set();
-  for (const l of db.prepare('SELECT email, telefone, site FROM leads').all()) {
-    for (const v of [l.email, l.telefone, l.site]) if (v) existentes.add(normalizarChave(v));
-  }
+  const origem = pesquisa ? `Pesquisa de leads (${String(req.body.nome_original || '').slice(0, 120) || 'planilha'})` : null;
+
+  // Na pesquisa, entra da menor para a maior nota: a lista mostra os mais recentes primeiro,
+  // então os leads de nota mais alta ficam no topo.
+  let dados = linhas.slice(1);
+  const iNota = cab.indexOf('Nota');
+  if (pesquisa && iNota >= 0) dados = dados.sort((a, b) => (Number(a[iNota]) || 0) - (Number(b[iNota]) || 0));
+
+  const existentes = chavesExistentes();
   const ins = db.prepare(`
     INSERT INTO leads (nome, empresa, telefone, email, site, instagram, facebook, linkedin, youtube, tiktok,
       google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   let importados = 0, duplicados = 0, vazios = 0;
-  for (const linha of linhas.slice(1)) {
-    const lead = {};
-    for (const [i, campo] of mapa) lead[campo] = (linha[i] || '').trim() || null;
-    if (!lead.nome && !lead.empresa && !lead.email && !lead.telefone) { vazios++; continue; }
-    const chaves = [lead.email, lead.telefone, lead.site].filter(Boolean).map(normalizarChave);
-    if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
-    chaves.forEach((c) => existentes.add(c));
-    ins.run(lead.nome || null, lead.empresa || null, lead.telefone || null, lead.email || null, lead.site || null,
-      lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
-      lead.google_business || null, lead.rede_outra || null, lead.origem || null, lead.segmento || null,
-      lead.cidade || null, lead.estado || null, lead.observacoes || null, req.session.usuario.id);
-    importados++;
-  }
-  req.session.flash = `Importação concluída: ${importados} lead(s) importado(s), ${duplicados} duplicado(s) ignorado(s), ${vazios} linha(s) vazia(s).`;
+  db.exec('BEGIN');
+  try {
+    for (const linha of dados) {
+      const lead = montarLead(linha, cab, plano);
+      if (!temIdentificacao(lead)) { vazios++; continue; }
+      const chaves = chavesLead(lead);
+      if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
+      chaves.forEach((c) => existentes.add(c));
+      ins.run(lead.nome || null, lead.empresa || null, lead.telefone || null, lead.email || null, lead.site || null,
+        lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
+        lead.google_business || null, lead.rede_outra || null, lead.origem || origem, lead.segmento || null,
+        lead.cidade || null, lead.estado || null, lead.observacoes || null, req.session.usuario.id);
+      importados++;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  req.session.flash = `Importação concluída: ${importados} lead(s) importado(s), ${duplicados} já existiam e foram ignorados, ${vazios} linha(s) vazia(s).`;
   res.redirect('/comercial');
 });
 

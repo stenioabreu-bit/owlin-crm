@@ -63,3 +63,70 @@ test('leitura não importa; extensão não permitida é recusada', async () => {
   const r = await equipe.post('/comercial/importar', fd2);
   assert.strictEqual(r.local, '/comercial');
 });
+
+// Planilha no formato da "Pesquisa de Leads" (dados fictícios)
+const CAB_PESQUISA = ['Nota', 'Empresa', 'Site', 'Segmento', 'Cidade', 'Análise', 'Tipo de site', 'GTM', 'Problemas',
+  'CNPJ', 'Razão social', 'Telefone', 'WhatsApp', 'Contato no site', 'E-mail', 'Instagram', 'Anúncios no Google', 'Obs'];
+function planilhaPesquisa() {
+  const linhas = [CAB_PESQUISA,
+    ['40', 'Fábrica Fictícia B', 'fabrica-b.invalid', 'Fábrica', 'Cidade B', 'PERFIL: teste B', 'institucional', 'sim', '', '', '', '', '(11) 90000-2002', 'WhatsApp', '', '', 'ver anúncios', ''],
+    ['100', 'Fábrica Fictícia A', 'fabrica-a.invalid', 'Fábrica', 'Cidade A', 'PERFIL: teste A', 'página única', 'NÃO', 'sem_gtm; sem_ga4', '00.000.000/0001-00', 'FABRICA A LTDA', '(11) 3000-1001', '(11) 90000-1001', 'nenhum botão', 'a@fabrica-a.invalid', '@fabricaa', 'ver anúncios', ''],
+    ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(linhas), 'Leads');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Problema', 'Peso']]), 'Legenda');
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+}
+
+test('planilha da Pesquisa de Leads é reconhecida e importada sem mapear colunas', async () => {
+  amb.db.prepare('DELETE FROM leads').run();
+  const n = await amb.logado('equipe@teste.local');
+  const fd = new FormData();
+  fd.append('planilha', new Blob([planilhaPesquisa()]), 'PESQUISA (Fábrica).xlsx');
+  const tela = await n.post('/comercial/importar', fd);
+  assert.strictEqual(tela.status, 200);
+  assert.match(tela.texto, /Pesquisa de Leads reconhecida/);
+  assert.match(tela.texto, /PESQUISA \(Fábrica\)\.xlsx/, 'nome do arquivo com acento correto');
+  assert.doesNotMatch(tela.texto, /name="coluna_0"/, 'sem tabela de mapeamento');
+  assert.match(tela.texto, /Importar 2 lead\(s\)/);
+  const arquivo = tela.texto.match(/name="arquivo" value="([^"]+)"/)[1];
+  const nome = tela.texto.match(/name="nome_original" value="([^"]+)"/)[1];
+
+  const r = await n.post('/comercial/importar/confirmar', { arquivo, nome_original: nome });
+  assert.strictEqual(r.local, '/comercial');
+  const leads = amb.db.prepare('SELECT * FROM leads ORDER BY id').all();
+  assert.deepStrictEqual(leads.map((l) => l.empresa), ['Fábrica Fictícia B', 'Fábrica Fictícia A'], 'maior nota entra por último (fica no topo)');
+  const a = leads[1];
+  assert.strictEqual(a.site, 'fabrica-a.invalid');
+  assert.strictEqual(a.telefone, '(11) 3000-1001');
+  assert.strictEqual(a.email, 'a@fabrica-a.invalid');
+  assert.strictEqual(a.instagram, '@fabricaa');
+  assert.strictEqual(a.cidade, 'Cidade A');
+  assert.match(a.origem, /^Pesquisa de leads \(PESQUISA \(Fábrica\)\.xlsx\)$/);
+  assert.match(a.observacoes, /^Nota: 100$/m);
+  assert.match(a.observacoes, /^Análise: PERFIL: teste A$/m);
+  assert.match(a.observacoes, /^CNPJ: 00\.000\.000\/0001-00$/m);
+  assert.doesNotMatch(a.observacoes, /ver anúncios/);
+  assert.strictEqual(leads[0].telefone, '(11) 90000-2002', 'sem telefone, usa o WhatsApp');
+
+  // De novo: nada duplica
+  const fd2 = new FormData();
+  fd2.append('planilha', new Blob([planilhaPesquisa()]), 'p.xlsx');
+  const tela2 = await n.post('/comercial/importar', fd2);
+  assert.match(tela2.texto, /Importar 0 lead\(s\)/);
+});
+
+test('planilha comum: colunas sugeridas e as demais vão para as observações', async () => {
+  amb.db.prepare('DELETE FROM leads').run();
+  const n = await amb.logado('equipe@teste.local');
+  const fd = new FormData();
+  fd.append('planilha', new Blob([Buffer.from('Empresa,Telefone,Ramo de atividade,Comentário extra\nLoja X,(11) 90000-3003,Varejo,ligar à tarde\n')]), 'lista.csv');
+  const tela = await n.post('/comercial/importar', fd);
+  assert.match(tela.texto, /Colunas reconhecidas/);
+  assert.match(tela.texto, /<option value="empresa" selected>/);
+  const arquivo = tela.texto.match(/name="arquivo" value="([^"]+)"/)[1];
+  await n.post('/comercial/importar/confirmar', { arquivo, coluna_0: 'empresa', coluna_1: 'telefone', coluna_2: 'segmento', guardar_extras: '1' });
+  const l = amb.db.prepare('SELECT * FROM leads').get();
+  assert.strictEqual(l.segmento, 'Varejo');
+  assert.strictEqual(l.observacoes, 'Comentário extra: ligar à tarde');
+});
