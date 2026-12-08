@@ -4,7 +4,10 @@
   "description": "CRM Owlin Digital",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dados-teste": "node scripts/dados-teste.js",
+    "teste": "node scripts/teste.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
