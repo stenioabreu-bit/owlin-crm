@@ -43,7 +43,7 @@ npm test
 - Usuários de teste (senha de todos: `senha-teste-123`): `admin@teste.local`, `equipe@teste.local`, `leitura@teste.local` — um de cada nível de permissão.
 - Para recomeçar do zero: pare o servidor (Ctrl+C), apague a pasta `dados-teste/` e rode `npm run dados-teste` de novo.
 
-`npm start` sobe o sistema na porta 3000 com a pasta `data/` — é o modo de produção. Na sua máquina ele começa vazio e pede a criação de um administrador.
+`npm start` (ou dois cliques em `Iniciar CRM.cmd`, como faz quem usa o sistema) sobe o sistema na porta 3000 com a pasta `data/` — é o modo de produção. Na sua máquina ele começa vazio e pede a criação de um administrador.
 
 O servidor não recarrega sozinho: depois de alterar um arquivo `.js`, pare (Ctrl+C) e suba de novo. Mudanças em `.ejs` e `.css` aparecem só recarregando a página.
 
@@ -62,7 +62,7 @@ src/validador-site.js  Varredura do site dos leads e regras de produto sugerido
 src/rotas/*.js         Um arquivo por módulo (clientes, financeiro, comercial...)
 src/vistas/*.ejs       As telas; partials/topo.ejs tem o menu lateral
 public/style.css       Todo o estilo
-scripts/               Dados de teste e inicialização em modo teste
+scripts/               Dados de teste, inicialização em modo teste e o iniciar.js do atalho "Iniciar CRM.cmd"
 test/                  Testes automatizados (npm test)
 docs/                  Manual e este guia
 ```

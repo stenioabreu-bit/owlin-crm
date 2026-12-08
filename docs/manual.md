@@ -6,12 +6,20 @@ Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho pa
 
 ## Parte 1 — Uso
 
-### Como abrir o sistema
+### Como ligar o sistema
 
-1. Abra o terminal (PowerShell) na pasta do projeto: `C:\Users\Ferna\Documents\Owlin Digital`.
-2. Rode `npm start`.
-3. Abra o navegador em **http://localhost:3000**. Na rede local (Wi-Fi do escritório), as outras máquinas acessam por **http://192.168.1.77:3000** (regra de firewall "Owlin Digital (porta 3000)", perfil Privado).
-4. Para encerrar, volte ao terminal e pressione `Ctrl+C`.
+No computador do escritório, dê **dois cliques em "Iniciar CRM"** (arquivo `Iniciar CRM.cmd` na pasta do sistema; vale criar um atalho na Área de Trabalho). Abre uma janela preta com os endereços de acesso, e o navegador abre sozinho.
+
+- **Não feche essa janela** enquanto a equipe estiver usando. Para desligar o CRM, feche a janela.
+- Se o CRM já estiver ligado, o atalho só avisa e abre o navegador.
+- Na primeira vez (e depois de cada atualização) ele prepara o sistema sozinho: leva alguns segundos e precisa de internet.
+- **Para ligar sozinho junto com o computador:** aperte Win+R, digite `shell:startup`, Enter, e coloque nessa pasta um atalho para `Iniciar CRM.cmd`.
+- O computador precisa do **Node.js** (versão LTS, em https://nodejs.org). Se faltar, o atalho avisa.
+
+**Como a equipe acessa:**
+
+- De qualquer lugar: **https://crm.owlin.com.br**, depois da configuração única da Parte 3. A janela do CRM mostra "Acesso externo: LIGADO" quando está funcionando.
+- No Wi-Fi do escritório: o endereço "Na rede do escritório" mostrado na janela (ex.: http://192.168.1.77:3000). Para isso o Firewall do Windows precisa permitir a porta 3000 (regra "Owlin Digital (porta 3000)", perfil Privado).
 
 No primeiro acesso o sistema pede a criação do usuário administrador. Depois disso, o acesso é sempre pela tela de login.
 
@@ -139,6 +147,7 @@ Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloq
 
 ```
 Owlin Digital/
+├── Iniciar CRM.cmd      Atalho para ligar o CRM (dois cliques)
 ├── server.js            Entrada: Express, sessão, helpers e montagem das rotas
 ├── package.json
 ├── public/style.css     Estilo de todas as telas
@@ -196,8 +205,8 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.tx
 
 ### Operação
 
-- Iniciar: `npm start` (porta padrão 3000; variável `PORTA` muda).
-- Logs e erros: terminal onde o servidor roda.
+- Iniciar: dois cliques em `Iniciar CRM.cmd` (ou `npm start` no terminal). Porta padrão 3000; a variável `PORTA` muda.
+- Logs e erros: a janela do CRM e `data/logs/erros.log`.
 - Instância de teste sem tocar nos dados reais: `npm run dados-teste` e depois `npm run teste` (porta 3100, base fictícia em `dados-teste/`), ou variável `DADOS_DIR` apontando para outra pasta.
 - Testes automatizados: `npm test`.
 - Reset do único admin: `node redefinir-senha.js email`.
@@ -246,11 +255,13 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.tx
 
 ---
 
-## Parte 3 — Disponibilizar na internet (Cloudflare Tunnel)
+## Parte 3 — Acesso pela internet (link fixo pela Cloudflare)
 
-Objetivo: a equipe (4 usuários) acessar o CRM por **https://crm.owlin.com.br**, sem abrir porta no roteador, com o Cloudflare Access na frente (só e-mails autorizados chegam à tela de login).
+Objetivo: a equipe abre **https://crm.owlin.com.br** de qualquer lugar, sem instalar nada. O CRM continua rodando no computador fixo do escritório (atalho "Iniciar CRM"); a Cloudflare, no plano gratuito, liga esse computador ao link sem abrir porta no roteador e só deixa passar os e-mails da equipe.
 
-**Estado atual:** `cloudflared` 2026.11.0 já instalado neste PC (`C:\Program Files (x86)\cloudflared\cloudflared.exe`). O DNS do owlin.com.br está na **Hostinger** (`ns1/ns2.dns-parking.com`) — o passo 1 ainda não foi feito.
+É configurado **uma vez só**, por quem administra o domínio e a conta da Cloudflare. Nenhum segredo precisa ser enviado a ninguém nem salvo na pasta do sistema. Os nomes das telas da Cloudflare podem mudar um pouco com o tempo; a documentação oficial está em https://developers.cloudflare.com/tunnel/.
+
+**Estado em 17/11/2026:** o DNS do owlin.com.br está na **Hostinger** (`ns1/ns2.dns-parking.com`) — o passo 1 ainda não foi feito.
 
 ### Passo 1 — Levar o domínio para a Cloudflare (ação do Fernando, ~15 min + propagação)
 
@@ -259,53 +270,29 @@ Objetivo: a equipe (4 usuários) acessar o CRM por **https://crm.owlin.com.br**,
 3. A Cloudflare mostra 2 nameservers (ex.: `ana.ns.cloudflare.com`). No painel da **Hostinger**, em Domínios → owlin.com.br → Nameservers, trocar os dois atuais pelos da Cloudflare.
 4. Aguardar o site ficar **Active** no painel da Cloudflare (minutos a algumas horas).
 
-### Passo 2 — Criar o túnel (no PC do servidor; pode ser guiado pelo assistente)
+### Passo 2 — Criar o túnel (painel da Cloudflare + computador do escritório, ~10 min)
 
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel login
-```
-Abre o navegador: entrar na conta Cloudflare e autorizar o domínio owlin.com.br (gera o certificado em `%USERPROFILE%\.cloudflared\cert.pem`).
+1. No painel da Cloudflare, abra **Networking → Tunnels** (em contas mais antigas: Zero Trust → Networks → Tunnels) e crie um túnel do tipo **Cloudflared** com o nome `owlin-crm`.
+2. Escolha o ambiente **Windows**. O painel mostra o link para baixar o `cloudflared` e um comando com um código longo (o token do túnel).
+3. No computador do escritório: instale o `cloudflared` pelo link do painel (se já estiver instalado, pule). Abra o **Prompt de Comando como administrador** e cole o comando mostrado no painel (`cloudflared.exe service install <token>`). Isso instala o túnel como serviço do Windows: ele liga sozinho junto com o computador.
+4. De volta ao painel, o túnel deve aparecer como conectado. Em **Routes → Add route → Published application**, preencha: Subdomain `crm`, Domain `owlin.com.br`, Service **HTTP**, URL `localhost:3000`. Salve.
 
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel create owlin-crm
-```
-Anotar o **ID do túnel** exibido (gera também o arquivo de credenciais `.json` na pasta `.cloudflared`).
+O token funciona como a senha do túnel: não salve em arquivo nem mande por mensagem. Se vazar, gere um novo no painel (no próprio túnel) e repita o item 3.
 
-Criar `%USERPROFILE%\.cloudflared\config.yml`:
+### Passo 3 — Liberar só a equipe (Cloudflare Access — obrigatório antes de divulgar o link)
 
-```yaml
-tunnel: <ID-do-tunel>
-credentials-file: C:\Users\Ferna\.cloudflared\<ID-do-tunel>.json
-ingress:
-  - hostname: crm.owlin.com.br
-    service: http://localhost:3000
-  - service: http_status:404
-```
+No painel: **Zero Trust → Access → Applications → Add an application → Self-hosted** (plano Free, até 50 usuários).
 
-Apontar o DNS do subdomínio para o túnel:
+1. Domínio da aplicação: `crm.owlin.com.br`.
+2. Policy "Equipe Owlin": Action **Allow**, Include → **Emails** → os e-mails da equipe.
+3. Método de login: **One-time PIN** (código enviado por e-mail). Contas novas vêm com o login da própria Cloudflare como padrão; marque o One-time PIN.
+4. Salve. A partir daí, quem abre o link recebe um código no e-mail autorizado e só depois chega à tela de login do CRM.
 
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns owlin-crm crm.owlin.com.br
-```
+Para incluir ou tirar alguém: edite a lista de e-mails da policy **e** crie ou desative o usuário na tela Usuários do CRM.
 
-### Passo 3 — Rodar como serviço do Windows (sobrevive a reinicializações)
+### Passo 4 — Testar
 
-Em PowerShell **como administrador**:
-
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" service install
-```
-
-O serviço "cloudflared" inicia junto com o Windows. O CRM (`npm start`) também precisa estar rodando — o ideal é registrá-lo como tarefa agendada de inicialização ou serviço (pode ser feito com o assistente).
-
-### Passo 4 — Proteger com Cloudflare Access (obrigatório antes de divulgar a URL)
-
-No painel Cloudflare → Zero Trust (plano Free, até 50 usuários):
-
-1. Access → Applications → Add application → Self-hosted.
-2. Application domain: `crm.owlin.com.br`.
-3. Policy "Equipe Owlin": Action **Allow**, Include → Emails → os 4 e-mails da equipe.
-4. Salvar. A partir daí, quem abrir a URL precisa confirmar um código recebido no e-mail autorizado antes de chegar ao CRM.
+Com o CRM ligado, a janela deve mostrar "Acesso externo: LIGADO". Abra https://crm.owlin.com.br num celular **fora** do Wi-Fi do escritório: deve pedir o código do e-mail e depois o login do CRM. Se aparecer um erro da Cloudflare (502/1033), o CRM está desligado ou o computador está sem internet.
 
 ### Passo 5 — Reforços no app antes de publicar
 

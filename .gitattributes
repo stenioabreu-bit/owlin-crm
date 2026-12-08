@@ -1,0 +1,2 @@
+# Arquivos .cmd do Windows precisam de quebra de linha CRLF
+*.cmd text eol=crlf
