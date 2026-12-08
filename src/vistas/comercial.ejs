@@ -1,8 +1,59 @@
 <%- include('partials/topo') %>
 <% const podeEditar = usuario.nivel !== 'leitura'; %>
 <header class="cabecalho">
-  <h1>Comercial — Leads</h1>
+  <div>
+    <h1>Comercial</h1>
+    <p class="sub">Do lead ao cliente: importe, valide os bons, entre em contato, envie a proposta e feche.</p>
+  </div>
+  <div class="acoes">
+    <div class="alternar">
+      <a href="/comercial<%= q ? '?q=' + encodeURIComponent(q) : '' %>" class="<%= ver === 'funil' ? 'ativo' : '' %>">Funil</a>
+      <a href="/comercial?ver=lista<%= q ? '&q=' + encodeURIComponent(q) : '' %>" class="<%= ver === 'lista' ? 'ativo' : '' %>">Lista</a>
+    </div>
+    <% if (podeEditar) { %>
+      <a class="botao" href="/prospeccao">🔎 Prospectar</a>
+      <a class="botao" href="#importar">Importar planilha</a>
+      <a class="botao primario" href="#novo">+ Novo lead</a>
+    <% } %>
+  </div>
 </header>
+
+<% if (ver === 'funil') { %>
+  <form method="get" action="/comercial" class="filtros">
+    <input type="text" name="q" value="<%= q %>" placeholder="Buscar por empresa, nome, cidade, segmento, e-mail, site ou telefone">
+    <button type="submit" class="botao">Buscar</button>
+    <% if (q) { %><a class="botao" href="/comercial">Limpar</a><% } %>
+  </form>
+  <div class="funil" data-pode-editar="<%= podeEditar ? '1' : '' %>">
+    <% for (const [st, dica] of Object.entries(ETAPAS)) { const col = colunas[st]; %>
+      <section class="coluna-funil etapa-<%= st %>" data-status="<%= st %>">
+        <header>
+          <div class="titulo-etapa"><span><%= STATUS_LEAD[st] %></span><span class="contagem"><%= col.total %></span></div>
+          <div class="dica-etapa"><%= dica %></div>
+        </header>
+        <div class="cartoes-funil">
+          <% for (const l of col.leads) { %>
+            <a class="cartao-lead" href="/comercial/<%= l.id %>" draggable="<%= podeEditar ? 'true' : 'false' %>"
+               data-id="<%= l.id %>" data-cliente="<%= l.cliente_id ? '1' : '' %>">
+              <div class="linha-1">
+                <strong><%= l.empresa || l.nome || '(sem nome)' %></strong>
+                <% if (l.nota !== null) { %><span class="nota <%= l.nota >= 80 ? 'alta' : l.nota >= 50 ? 'media' : '' %>"><%= l.nota %></span><% } %>
+              </div>
+              <div class="mini"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
+              <div class="mini"><%= l.telefone || l.email || 'sem contato' %></div>
+              <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
+            </a>
+          <% } %>
+          <% if (col.total > col.leads.length) { %>
+            <a class="mini ver-mais" href="/comercial?status=<%= st %><%= q ? '&q=' + encodeURIComponent(q) : '' %>">ver todos os <%= col.total %> →</a>
+          <% } %>
+          <% if (col.total === 0) { %><div class="mini vazio-coluna">Nenhum lead aqui.</div><% } %>
+        </div>
+      </section>
+    <% } %>
+  </div>
+  <% if (podeEditar) { %><p class="mini">Dica: arraste um cartão para outra coluna para mudar a etapa.</p><% } %>
+<% } else { %>
 
 <div class="grade-resumo">
   <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
@@ -15,6 +66,7 @@
 
 <section class="cartao">
   <form method="get" action="/comercial" class="filtros">
+    <input type="hidden" name="ver" value="lista">
     <input type="text" name="q" value="<%= q %>" placeholder="Buscar por nome, empresa, e-mail, site ou telefone">
     <select name="status">
       <option value="">Todos os status</option>
@@ -61,10 +113,11 @@
     </div>
   <% } %>
 </section>
+<% } %>
 
 <% if (podeEditar) { %>
 <div class="duas-colunas">
-<section class="cartao">
+<section class="cartao" id="importar">
   <h2>Importar planilha de leads</h2>
   <form method="post" action="/comercial/importar" enctype="multipart/form-data" class="formulario">
     <label>Planilha (.csv, .xlsx ou .xls, até 10 MB)
@@ -94,4 +147,5 @@
 </section>
 </div>
 <% } %>
+<script src="/js/funil.js"></script>
 <%- include('partials/rodape') %>

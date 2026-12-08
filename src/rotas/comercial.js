@@ -69,23 +69,50 @@ function sugerirCampo(cabecalho) {
   return '';
 }
 
-// ---- Lista ----
+// ---- Lista e funil ----
+// Nota da Pesquisa de Leads (fica nas observações quando o lead veio de lá)
+const notaDe = (l) => { const m = /^Nota: (\d+)/m.exec(l.observacoes || ''); return m ? Number(m[1]) : null; };
+
+// O que fazer em cada etapa do funil (aparece no topo das colunas e na ficha)
+const ETAPAS = {
+  novo: 'Confira o site e a nota. Os bons, valide.',
+  validado: 'Lead bom: faça o primeiro contato.',
+  em_contato: 'Conversando: monte a apresentação.',
+  proposta: 'Proposta enviada: feche o negócio.',
+  ganho: 'Fechou: cadastre como cliente.',
+  perdido: 'Fica guardado para outra hora.'
+};
+const POR_COLUNA = 40;
+const STATUS_LEAD_ROTULO = { novo: 'Novo', validado: 'Validado', em_contato: 'Em contato', proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido' };
+
 rotas.get('/comercial', (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
+  const ver = req.query.ver === 'lista' || status ? 'lista' : 'funil';
   let sql = `SELECT l.*, u.nome AS responsavel FROM leads l LEFT JOIN usuarios u ON u.id = l.responsavel_id WHERE 1=1`;
   const params = [];
   if (q) {
-    sql += ' AND (l.nome LIKE ? OR l.empresa LIKE ? OR l.email LIKE ? OR l.site LIKE ? OR l.telefone LIKE ?)';
+    sql += ' AND (l.nome LIKE ? OR l.empresa LIKE ? OR l.email LIKE ? OR l.site LIKE ? OR l.telefone LIKE ? OR l.cidade LIKE ? OR l.segmento LIKE ?)';
     const like = `%${q}%`;
-    params.push(like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like);
   }
-  if (status) { sql += ' AND l.status = ?'; params.push(status); }
-  sql += ' ORDER BY l.id DESC LIMIT 300';
-  const leads = db.prepare(sql).all(...params);
+  if (status && ver === 'lista') { sql += ' AND l.status = ?'; params.push(status); }
+  sql += ' ORDER BY l.id DESC';
+  if (ver === 'lista') sql += ' LIMIT 300';
+  const leads = db.prepare(sql).all(...params).map((l) => ({ ...l, nota: notaDe(l) }));
   const porStatus = {};
   for (const r of db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all()) porStatus[r.status] = r.n;
-  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, porStatus });
+
+  // Funil: uma coluna por etapa, maiores notas primeiro
+  const colunas = {};
+  if (ver === 'funil') {
+    for (const st of Object.keys(ETAPAS)) {
+      const da = leads.filter((l) => l.status === st)
+        .sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1) || b.id - a.id);
+      colunas[st] = { total: da.length, leads: da.slice(0, POR_COLUNA) };
+    }
+  }
+  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, porStatus, ver, colunas, ETAPAS, largo: ver === 'funil' });
 });
 
 // ---- Cadastro manual ----
@@ -183,6 +210,50 @@ function chavesExistentes() {
 
 const temIdentificacao = (l) => l.nome || l.empresa || l.email || l.telefone || l.site;
 
+// Planilha da pesquisa recebida pela API: confere o formato e grava
+function importarPesquisa(caminho, { nomeArquivo, usuarioId }) {
+  const linhas = lerPlanilha(caminho);
+  if (linhas.length < 2 || !ehPesquisa(linhas[0])) return null;
+  const plano = planoPesquisa(linhas[0]);
+  return gravarLeads(linhas, plano, { pesquisa: true, origem: 'Pesquisa de leads', arquivoOrigem: String(nomeArquivo || '').slice(0, 120), usuarioId });
+}
+
+// Grava as linhas da planilha como leads (sem duplicar). Usado pela tela e pela API da prospecção.
+function gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId }) {
+  const cab = linhas[0];
+  // Na pesquisa, entra da menor para a maior nota: a lista mostra os mais recentes primeiro,
+  // então os leads de nota mais alta ficam no topo.
+  let dados = linhas.slice(1);
+  const iNota = cab.indexOf('Nota');
+  if (pesquisa && iNota >= 0) dados = dados.sort((a, b) => (Number(a[iNota]) || 0) - (Number(b[iNota]) || 0));
+
+  const existentes = chavesExistentes();
+  const ins = db.prepare(`
+    INSERT INTO leads (nome, empresa, telefone, email, site, instagram, facebook, linkedin, youtube, tiktok,
+      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  let importados = 0, duplicados = 0, vazios = 0;
+  db.exec('BEGIN');
+  try {
+    for (const linha of dados) {
+      const lead = montarLead(linha, cab, plano);
+      if (!temIdentificacao(lead)) { vazios++; continue; }
+      if (pesquisa && arquivoOrigem) lead.observacoes = [`Planilha: ${arquivoOrigem}`, lead.observacoes].filter(Boolean).join('\n');
+      const chaves = chavesLead(lead);
+      if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
+      chaves.forEach((c) => existentes.add(c));
+      ins.run(lead.nome || null, lead.empresa || null, lead.telefone || null, lead.email || null, lead.site || null,
+        lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
+        lead.google_business || null, lead.rede_outra || null, lead.origem || origem, lead.segmento || null,
+        lead.cidade || null, lead.estado || null, lead.observacoes || null, usuarioId);
+      importados++;
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return { importados, duplicados, vazios };
+}
+
 rotas.post('/comercial/importar', requireNivel('equipe'), uploadPlanilha.single('planilha'), (req, res) => {
   if (!req.file) {
     req.session.flash = 'Envie uma planilha .csv, .xlsx ou .xls (até 10 MB).';
@@ -247,36 +318,7 @@ rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) =
   const origem = pesquisa ? 'Pesquisa de leads' : null;
   const arquivoOrigem = String(req.body.nome_original || '').slice(0, 120);
 
-  // Na pesquisa, entra da menor para a maior nota: a lista mostra os mais recentes primeiro,
-  // então os leads de nota mais alta ficam no topo.
-  let dados = linhas.slice(1);
-  const iNota = cab.indexOf('Nota');
-  if (pesquisa && iNota >= 0) dados = dados.sort((a, b) => (Number(a[iNota]) || 0) - (Number(b[iNota]) || 0));
-
-  const existentes = chavesExistentes();
-  const ins = db.prepare(`
-    INSERT INTO leads (nome, empresa, telefone, email, site, instagram, facebook, linkedin, youtube, tiktok,
-      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  let importados = 0, duplicados = 0, vazios = 0;
-  db.exec('BEGIN');
-  try {
-    for (const linha of dados) {
-      const lead = montarLead(linha, cab, plano);
-      if (!temIdentificacao(lead)) { vazios++; continue; }
-      if (pesquisa && arquivoOrigem) lead.observacoes = [`Planilha: ${arquivoOrigem}`, lead.observacoes].filter(Boolean).join('\n');
-      const chaves = chavesLead(lead);
-      if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
-      chaves.forEach((c) => existentes.add(c));
-      ins.run(lead.nome || null, lead.empresa || null, lead.telefone || null, lead.email || null, lead.site || null,
-        lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
-        lead.google_business || null, lead.rede_outra || null, lead.origem || origem, lead.segmento || null,
-        lead.cidade || null, lead.estado || null, lead.observacoes || null, req.session.usuario.id);
-      importados++;
-    }
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  const { importados, duplicados, vazios } = gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId: req.session.usuario.id });
   req.session.flash = `Importação concluída: ${importados} lead(s) importado(s), ${duplicados} já existiam e foram ignorados, ${vazios} linha(s) vazia(s).`;
   res.redirect('/comercial');
 });
@@ -320,9 +362,13 @@ rotas.post('/comercial/:id(\\d+)/status', requireNivel('equipe'), (req, res) => 
   const status = ['novo', 'validado', 'em_contato', 'proposta', 'ganho', 'perdido'].includes(req.body.status) ? req.body.status : null;
   if (status) {
     db.prepare("UPDATE leads SET status = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(status, req.params.id);
-    req.session.flash = 'Status do lead atualizado.';
   }
-  res.redirect(`/comercial/${req.params.id}`);
+  // Arrastar no funil manda por fetch e espera JSON
+  if ((req.get('accept') || '').includes('application/json')) {
+    return status ? res.json({ ok: true, status }) : res.status(400).json({ erro: 'Etapa inválida.' });
+  }
+  if (status) req.session.flash = `Lead movido para "${STATUS_LEAD_ROTULO[status]}".`;
+  res.redirect(req.body.voltar === 'funil' ? '/comercial' : `/comercial/${req.params.id}`);
 });
 
 // Validação automática do site
@@ -372,3 +418,4 @@ rotas.post('/comercial/:id(\\d+)/excluir', requireNivel('admin'), (req, res) => 
 });
 
 module.exports = rotas;
+module.exports.importarPesquisa = importarPesquisa;

@@ -333,3 +333,55 @@ hr { border: none; border-top: 1px solid var(--borda); }
 }
 .nota.alta { background: rgba(253, 227, 6, .15); color: var(--amarelo); }
 .nota.media { background: var(--f-aviso); color: var(--aviso); }
+
+/* Alternar Funil / Lista */
+.alternar { display: inline-flex; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 10px; padding: 3px; }
+.alternar a { padding: 6px 14px; border-radius: 8px; color: var(--texto-suave); }
+.alternar a:hover { text-decoration: none; color: var(--texto); }
+.alternar a.ativo { background: var(--amarelo); color: var(--preto); font-weight: 600; }
+.cabecalho .acoes { margin-top: 0; flex-wrap: wrap; align-items: center; }
+
+/* Funil (kanban por etapa) */
+.funil { display: grid; grid-template-columns: repeat(6, minmax(185px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.coluna-funil { background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; min-height: 200px; transition: border-color .15s; }
+.coluna-funil.alvo { border-color: var(--amarelo); background: rgba(253, 227, 6, .04); }
+.coluna-funil header { padding: 12px 14px 10px; border-bottom: 2px solid var(--borda); }
+.titulo-etapa { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.titulo-etapa .contagem { font-size: 12px; font-weight: 600; color: var(--texto-suave); background: var(--cartao-2); border-radius: 99px; padding: 2px 9px; }
+.dica-etapa { font-size: 12px; color: var(--texto-suave); margin-top: 3px; }
+.etapa-novo header { border-bottom-color: #6c6c76; }
+.etapa-validado header { border-bottom-color: var(--azul); }
+.etapa-em_contato header { border-bottom-color: var(--aviso); }
+.etapa-proposta header { border-bottom-color: var(--roxo); }
+.etapa-ganho header { border-bottom-color: var(--ok); }
+.etapa-perdido header { border-bottom-color: var(--perigo); }
+.etapa-perdido { opacity: .75; }
+.cartoes-funil { display: flex; flex-direction: column; gap: 8px; padding: 10px; max-height: 70vh; overflow-y: auto; }
+.cartao-lead { display: block; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; color: var(--texto); cursor: grab; }
+.cartao-lead:hover { text-decoration: none; border-color: #44454f; }
+.cartao-lead.arrastando { opacity: .4; }
+.cartao-lead .linha-1 { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 3px; }
+.cartao-lead .linha-1 strong { font-size: 14px; line-height: 1.3; }
+.cartao-lead .nota { min-width: 0; padding: 1px 7px; font-size: 12px; }
+.ver-mais { text-align: center; padding: 4px; }
+.vazio-coluna { text-align: center; padding: 14px 0; }
+
+/* Ficha do lead: etapas e próximo passo */
+.etapas { display: flex; flex-wrap: wrap; gap: 0; margin-bottom: 18px; }
+.etapas form { margin: 0; }
+.etapas button {
+  font: inherit; font-size: 13px; cursor: pointer; border: 1px solid var(--borda); background: var(--cartao-2);
+  color: var(--texto-suave); padding: 7px 16px 7px 22px; margin-right: -1px;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
+}
+.etapas form:first-child button { padding-left: 14px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); border-radius: 8px 0 0 8px; }
+.etapas button.feito { color: var(--texto); }
+.etapas button.atual { background: var(--amarelo); color: var(--preto); font-weight: 700; border-color: var(--amarelo); }
+.proximo-passo { border: 1px solid rgba(253, 227, 6, .4); background: linear-gradient(180deg, rgba(253, 227, 6, .06), var(--cartao)); }
+.proximo-passo .acoes { flex-wrap: wrap; align-items: center; }
+.proximo-passo form { margin: 0; }
+
+/* Prospecção */
+.passos-grandes { padding-left: 22px; margin: 0 0 10px; }
+.passos-grandes li { margin-bottom: 10px; padding-left: 4px; }
+.passos-grandes li::marker { color: var(--amarelo); font-weight: 700; }

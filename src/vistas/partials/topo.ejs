@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/style.css">
+<% if (typeof estilosExtras !== 'undefined') for (const e of estilosExtras) { %><link rel="stylesheet" href="<%= e %>"><% } %>
 </head>
 <body>
 <% if (usuario) { %>
@@ -32,7 +33,8 @@
       <%- item('health', '/health-score', '💚', 'Health Score') %>
       <%- item('financeiro', '/financeiro', '💰', 'Financeiro') %>
       <div class="grupo-menu">Vendas</div>
-      <%- item('comercial', '/comercial', '🎯', 'Comercial (leads)') %>
+      <%- item('prospeccao', '/prospeccao', '🔎', 'Prospecção') %>
+      <%- item('comercial', '/comercial', '🎯', 'Funil de leads') %>
       <%- item('pdf-builder', '/pdf-builder', '📄', 'PDF Builder') %>
       <div class="grupo-menu">Configurações</div>
       <%- item('servicos', '/servicos', '🧩', 'Serviços') %>
@@ -49,7 +51,7 @@
       <a href="/minha-seguranca">Segurança</a> · <a href="/logout">Sair</a>
     </div>
   </aside>
-  <main>
+  <main class="<%= typeof largo !== 'undefined' && largo ? 'largo' : '' %>">
     <% if (flash) { %><div class="flash"><%= flash %></div><% } %>
 <% } else { %>
   <main class="solo">

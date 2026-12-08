@@ -76,16 +76,18 @@ Visão geral da cobrança (em aberto, atrasado, recebido no mês), contratos man
 5. **Rastreabilidade** — vendedor, data de fechamento, onde está o contrato, e os adendos (renegociação, cross-sell, upsell), cada um com o campo "onde está". O resumo do contratado mostra serviços ativos, palavras-chave e custo por palavra (valor SEO ativo ÷ palavras aprovadas).
 6. **Parcelas** — Em aberto, Paga, Renegociada ou Abonada; toda ação entra no histórico.
 
-#### Comercial (leads)
-Funil: Novo → Validado → Em contato → Proposta → Ganho / Perdido.
+#### Comercial: funil de leads
+O caminho do lead até virar cliente, no estilo do Odoo CRM: **Novo → Validado → Em contato → Proposta → Ganho** (ou Perdido).
+- **Funil** (tela padrão): uma coluna por etapa, com os leads de maior nota da pesquisa em cima. Arraste o cartão para mudar de etapa; soltar em *Ganho* oferece cadastrar o lead como cliente na hora. **Lista** mostra a tabela com filtros.
+- **Ficha do lead:** a barra de etapas no topo e o quadro **Próximo passo** dizem o que fazer e trazem o botão certo: validar o site, chamar no WhatsApp, "Fiz o contato", **Montar apresentação** (abre o PDF Builder já com empresa, segmento e cidade), "Enviei a proposta" e **Fechou: cadastrar como cliente**.
+- **Importar planilha:** a planilha da Pesquisa de Leads é reconhecida sozinha (nota, análise, CNPJ e o resto vão para as observações). Outras planilhas vêm com as colunas sugeridas. Duplicados (mesmo e-mail, telefone ou site) não entram.
 
-- **Importar planilha** (.csv/.xlsx/.xls com cabeçalho): o sistema sugere o mapeamento de cada coluna e você confirma; duplicados (mesmo e-mail, telefone ou site) são ignorados e informados.
-- **Ficha do lead** — dados, redes sociais (Instagram, Facebook, LinkedIn, YouTube, TikTok, Google Business, outra), origem, segmento, responsável e status.
-- **Validar site agora** — varredura do próprio servidor: site no ar, HTTPS, título, meta description, responsivo, GA/GTM, schema.org, llms.txt e robots.txt liberando bots de IA. Nenhum dado vai para serviço externo.
-- **Ofertar** — produtos sugeridos com motivo (sem site → Criação de site; erros básicos → Refatoração; sem fundamentos de SEO → Pacote SEO; não preparado para IA → AEO/GEO; sem medição → GA4/GTM; sem perfil → Google Meu Negócio). Regras em `src/validador-site.js` (`sugerirProdutos`).
-- **Virar cliente** — copia os dados para Clientes e abre o formulário para completar o cadastro.
-
-Limites conhecidos: páginas indexadas de verdade só existem no Search Console do dono; nota PageSpeed exigiria a API do Google (enviaria os domínios dos leads ao Google) — nenhum dos dois está na validação.
+#### Prospecção
+A pesquisa de empresas (programa *Pesquisa de Leads*, do projeto pesquisa-com-agentes) roda no computador, porque usa navegador, a base de CNPJ da Receita (~6 GB) e horas de processamento. O CRM recebe o resultado:
+1. Em **Prospecção**, crie uma **chave de envio** (aparece uma vez; dá para revogar).
+2. No programa, em *Configurações → Enviar ao CRM*, cole o endereço do CRM e a chave.
+3. Em *Planilhas*, clique em **Enviar ao CRM**: os leads entram na coluna *Novo* do funil.
+A chave envia em nome de quem a criou e para de funcionar se essa pessoa for desativada, virar Leitura ou revogar a chave. A tela mostra os últimos envios e quantos leads da pesquisa estão em cada etapa.
 
 #### Tarefas
 Kanban Criada → Em andamento → Finalizada, com prioridade, prazo, cliente e responsável.

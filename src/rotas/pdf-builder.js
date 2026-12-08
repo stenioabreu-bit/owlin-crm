@@ -44,7 +44,10 @@ router.use(BASE, (req, res, next) => {
 });
 
 // ---------- Telas ----------
-router.get(BASE, (req, res) => res.sendFile(path.join(PUBLICO, 'index.html')));
+// A tela usa o layout do CRM (menu lateral); o conteúdo é montado pelo app.js
+router.get(BASE, (req, res) => res.render('pdf-builder', {
+  titulo: 'PDF Builder', ativo: 'pdf-builder', largo: true, estilosExtras: [BASE + '/app/app.css']
+}));
 router.use(BASE + '/app', express.static(PUBLICO, { index: false }));
 
 // Imagens e PDFs da biblioteca e das empresas
@@ -131,7 +134,13 @@ api.post('/empresa', nivelMinimo('equipe'), (req, res) => {
   let id = slug(nome), n = 2;
   while (fs.existsSync(path.join(P.EMPRESAS, id))) id = `${slug(nome)}-${n++}`;
   fs.mkdirSync(path.join(P.EMPRESAS, id), { recursive: true });
-  salvarYaml(path.join(P.EMPRESAS, id, 'apresentacao.yml'), modeloNovo(nome), CABECALHO);
+  // Criada a partir de um lead: já vem com segmento, cidade e contato
+  const ap = modeloNovo(nome);
+  const texto = (v) => String(v ?? '').trim().slice(0, 120);
+  ap.empresa.segmento = texto(req.body.segmento);
+  ap.empresa.cidade = texto(req.body.cidade);
+  ap.contato_cliente.nome = texto(req.body.contato);
+  salvarYaml(path.join(P.EMPRESAS, id, 'apresentacao.yml'), ap, CABECALHO);
   auditar(req, 'pdf-builder: nova apresentação', id);
   res.json({ id });
 });
