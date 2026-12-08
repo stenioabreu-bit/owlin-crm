@@ -15,4 +15,5 @@ Abra http://localhost:3000. No primeiro acesso o sistema pede a criação do adm
 
 ## Documentação
 
+- [Guia do desenvolvedor](docs/guia-do-desenvolvedor.md) — rodar com dados de teste, testes automatizados e regras de segurança do código.
 - [Manual](docs/manual.md) — documento único: uso, manutenção (banco, backup, segurança, migração Docker + PostgreSQL) e publicação na internet via Cloudflare Tunnel.

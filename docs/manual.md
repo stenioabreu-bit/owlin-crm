@@ -1,6 +1,6 @@
 # CRM Owlin Digital — Manual
 
-Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho para disponibilizar o CRM na internet (Cloudflare). Atualizado em 17/11/2026.
+Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho para disponibilizar o CRM na internet (Cloudflare). Atualizado em 08/12/2026.
 
 ---
 
@@ -93,7 +93,7 @@ Catálogo com **preço padrão** opcional, sugerido ao criar contrato. Serviço 
 Etiquetas com cor (ex.: carteira #01 a #04). A exclusão remove de todos os clientes.
 
 #### Integrações
-Conexões por cliente (GSC, GA4, GTM e outras). Administradores editam credenciais e configuração em JSON; credenciais salvas nunca são reexibidas — preencher substitui, vazio mantém. A coleta automática das APIs será ligada nas próximas versões.
+Conexões por cliente (GSC, GA4, GTM e outras). Administradores editam credenciais e configuração em JSON; credenciais salvas nunca são reexibidas — preencher substitui, vazio mantém. No banco elas ficam **cifradas** (AES-256-GCM); a chave fica em `data/chave-credenciais.txt` (ver Backup). A coleta automática das APIs será ligada nas próximas versões.
 
 #### Usuários (só Administrador)
 Criar usuários, mudar nível, desativar e redefinir senha. Não dá para rebaixar nem desativar o próprio usuário. O botão "Redefinir 2FA" desativa a verificação em duas etapas de quem perdeu o celular, para a pessoa reativar no aparelho novo.
@@ -130,7 +130,7 @@ Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloq
 - **bcryptjs** — hash de senhas (também confirma a senha nos abonos).
 - **express-session** com store próprio em SQLite.
 - **multer** — upload dos anexos do Financeiro (`data/anexos/`) e das planilhas de leads (temporárias em `data/importacoes/`, apagadas após importar).
-- **xlsx (SheetJS)** — leitura das planilhas de leads.
+- **xlsx (SheetJS) 0.20.3** — leitura das planilhas de leads. Instalada do canal oficial do fabricante (cdn.sheetjs.com), porque a versão do registro npm (0.18.5) está abandonada e tem vulnerabilidades; o `package-lock.json` fixa o arquivo e o hash de integridade.
 - **qrcode** — gera o QR code de cadastro da verificação em duas etapas.
 - **src/seguranca.js** — TOTP, limite de tentativas, cabeçalhos de segurança e auditoria.
 - **src/validador-site.js** — varredura do site do lead (fetch nativo, timeout 12 s) e regras sinal → produto.
@@ -145,10 +145,13 @@ Owlin Digital/
 ├── data/                Criada no primeiro start (FAZER BACKUP DAQUI; não versionar)
 │   ├── owlin.db         Banco SQLite
 │   ├── anexos/          Contratos, boletos e comprovantes
-│   └── segredo-sessao.txt
+│   ├── segredo-sessao.txt
+│   └── chave-credenciais.txt  Chave que cifra as credenciais de integração
 ├── src/
 │   ├── db.js            Esquema + migrações (garantirColuna)
 │   ├── auth.js          Sessão, requireLogin, requireNivel
+│   ├── seguranca.js     2FA, limite de tentativas, CSRF, redefinição de senha, auditoria
+│   ├── cofre.js         Criptografia das credenciais de integração
 │   ├── util.js          parseMoeda, tentativas sem retorno, Health Score
 │   ├── validador-site.js
 │   ├── rotas/           auth, painel, agenda, tarefas, reunioes, health,
@@ -171,7 +174,7 @@ Arquivo `data/owlin.db`; esquema criado e migrado automaticamente no start (`src
 | `interacoes` | registro com resultado, retorno prometido e quem registrou |
 | `briefings` | tipo, status e datas de cada etapa |
 | `etiquetas` / `cliente_etiquetas` | etiquetas e vínculo N:N |
-| `integracoes` | provedor, status, credenciais/config (JSON) |
+| `integracoes` | provedor, status, credenciais (JSON cifrado), config (JSON) |
 | `health_scores` | 1 por cliente, 5 critérios |
 | `pesquisas` | NPS + CSAT por data |
 | `tarefas` | kanban com prioridade e prazo |
@@ -189,13 +192,14 @@ Exclusão de cliente apaga em cascata o que é dele. Migração de esquema: `CRE
 
 ### Backup
 
-Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
+Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.txt`) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
 
 ### Operação
 
 - Iniciar: `npm start` (porta padrão 3000; variável `PORTA` muda).
 - Logs e erros: terminal onde o servidor roda.
-- Instância de teste sem tocar nos dados reais: variável `DADOS_DIR` apontando para outra pasta.
+- Instância de teste sem tocar nos dados reais: `npm run dados-teste` e depois `npm run teste` (porta 3100, base fictícia em `dados-teste/`), ou variável `DADOS_DIR` apontando para outra pasta.
+- Testes automatizados: `npm test`.
 - Reset do único admin: `node redefinir-senha.js email`.
 
 ### Métodos de segurança aplicados
@@ -208,10 +212,17 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado �
 6. **Anti-SSRF** no validador de site: a varredura resolve o DNS e recusa endereços internos (localhost, 10.x, 172.16–31.x, 192.168.x, 169.254.x, IPv6 privados), inclusive em redirecionamentos.
 7. **Uploads restritos**: extensões permitidas (PDF/imagem/Word nas finanças; planilhas na importação), tamanho máximo, nome de arquivo re-gerado no disco, download sempre com o nome original via rota autenticada.
 8. **Abonos financeiros** exigem re-digitar a própria senha e ficam registrados (quem, quando, motivo).
-9. **Sessões**: cookie httpOnly + SameSite=Lax, expiração de 12 h, segredo persistente fora do código.
+9. **Sessões**: cookie httpOnly + SameSite=Lax, expiração de 12 h, segredo persistente fora do código. O ID da sessão é trocado a cada login. O usuário é conferido no banco a cada requisição: mudança de nível vale na hora; desativar o usuário, trocar a senha dele ou redefinir o 2FA dele encerra todas as sessões abertas.
 10. **Permissões no servidor** em toda rota (admin/equipe/leitura); exclusões só admin.
+11. **Proteção CSRF**: ações de escrita vindas de outro site são recusadas (cabeçalhos `Sec-Fetch-Site`/`Origin`) e registradas nos Logs como "bloqueado: requisição de outro site".
+12. **Links de redefinição de senha**: o banco guarda só o hash do token; o link vale uma vez, por 1 hora, e gerar um novo invalida o anterior. Usar o link encerra as sessões abertas da pessoa.
+13. **Testes automatizados** de login, 2FA, permissões, sessão, CSRF e redefinição de senha (`npm test`).
 
-**Limites conhecidos (honestos):** credenciais de integração ainda em texto no banco local — **criptografá-las é obrigatório antes de expor na internet**; não há proteção CSRF por token (mitigada pelo SameSite=Lax); o CSP usa 'unsafe-inline' por causa dos scripts de tela; a biblioteca xlsx (0.18.5) tem vulnerabilidades conhecidas para planilhas maliciosas — importe apenas planilhas da própria equipe.
+14. **Credenciais de integração cifradas** no banco (AES-256-GCM, criptografia nativa do Node). A chave fica em `data/chave-credenciais.txt` (criada no primeiro start) ou, se definida, na variável de ambiente `CHAVE_CREDENCIAIS` (32 bytes em base64). Credenciais antigas em texto são cifradas automaticamente no start. As telas de lista e a ficha do cliente nem carregam as credenciais.
+
+**Sobre a chave das credenciais:** sem ela, as credenciais salvas não podem ser lidas (o resto do CRM funciona normalmente; basta recadastrá-las). Por isso ela entra no backup da pasta `data/`. Para que um backup roubado da pasta `data/` não abra as credenciais, use a variável `CHAVE_CREDENCIAIS` e guarde a chave em outro lugar (ex.: gerenciador de senhas). Se o start mostrar "ATENÇÃO: as credenciais de integração salvas não abrem com a chave atual", a chave em uso não é a original.
+
+**Limites conhecidos (honestos):** o CSP usa 'unsafe-inline' por causa dos scripts de tela.
 
 ### Logs e sustentação
 
@@ -223,7 +234,7 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado �
 ### Como estender
 
 1. Nova tela: `src/rotas/<modulo>.js` (Router + `requireNivel`), registrar em `server.js`, vista em `src/vistas/`, link no menu em `partials/topo.ejs`.
-2. API de integração (GSC/GA4/GTM): criar `src/integracoes/<provedor>.js` recebendo `credenciais`/`config`, instalar `googleapis` quando chegar a hora e atualizar `integracoes.status`.
+2. API de integração (GSC/GA4/GTM): criar `src/integracoes/<provedor>.js` recebendo `credenciais`/`config` (ler as credenciais com `decifrar(conexao.credenciais)` de `src/cofre.js`), instalar `googleapis` quando chegar a hora e atualizar `integracoes.status`.
 3. Regras de oferta do Comercial: editar `sugerirProdutos` em `src/validador-site.js`.
 
 ### Migração futura para Docker + PostgreSQL
@@ -231,7 +242,7 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado �
 1. **Banco**: todo acesso passa por `src/db.js`; trocar por adaptador `pg` com a mesma interface. Ajustes: `AUTOINCREMENT` → `IDENTITY`, `datetime('now','localtime')` → `now()`, parâmetros `?` → `$1...`.
 2. **Dados**: exportar do SQLite e importar na ordem das FKs.
 3. **Docker**: dois containers (app + PostgreSQL) via docker-compose, conexão por variáveis de ambiente.
-4. **Obrigatório ao expor**: HTTPS, `cookie.secure`, criptografia das credenciais, senha forte.
+4. **Obrigatório ao expor**: HTTPS, `cookie.secure`, senha forte. Levar `chave-credenciais.txt` (ou a variável `CHAVE_CREDENCIAIS`) junto com os dados, senão as credenciais de integração precisam ser recadastradas.
 
 ---
 
@@ -298,10 +309,9 @@ No painel Cloudflare → Zero Trust (plano Free, até 50 usuários):
 
 ### Passo 5 — Reforços no app antes de publicar
 
-Já aplicados em 17/11/2026 (detalhes em "Métodos de segurança aplicados", Parte 2): limite de tentativas de login, verificação em duas etapas, anti-SSRF no validador, cabeçalhos de segurança e trilha de auditoria. Antes de divulgar a URL pública restam:
+Já aplicados (detalhes em "Métodos de segurança aplicados", Parte 2): limite de tentativas de login, verificação em duas etapas, anti-SSRF no validador, cabeçalhos de segurança e trilha de auditoria (17/11/2026); sessão revalidada a cada requisição, proteção CSRF, links de redefinição em hash, credenciais de integração cifradas e SheetJS sem vulnerabilidades conhecidas (08/12/2026). Antes de divulgar a URL pública resta:
 
 1. Conferir senha forte dos 4 usuários e **ativar o 2FA de cada um** (tela Segurança).
-2. Criptografar as credenciais de integração (quando as APIs forem ligadas).
 
 ### Riscos que permanecem mesmo com tudo acima
 
