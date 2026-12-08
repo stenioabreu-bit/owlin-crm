@@ -11,8 +11,11 @@ npm install   (só na primeira vez)
 npm start
 ```
 
-Abra http://localhost:3000. No primeiro acesso o sistema pede a criação do administrador.
+Produção: hospedado na **Railway** (Parte 3 do manual) — a equipe só abre o link e faz login.
+
+Para testar num computador: dois cliques em **Iniciar CRM.cmd** (ele instala o que faltar e abre o navegador) e abra http://localhost:3000. No primeiro acesso o sistema pede a criação do administrador e o código de primeiro acesso mostrado na janela.
 
 ## Documentação
 
+- [Guia do desenvolvedor](docs/guia-do-desenvolvedor.md) — rodar com dados de teste, testes automatizados e regras de segurança do código.
 - [Manual](docs/manual.md) — documento único: uso, manutenção (banco, backup, segurança, migração Docker + PostgreSQL) e publicação na internet via Cloudflare Tunnel.

@@ -5,10 +5,10 @@ const session = require('express-session');
 const fs = require('fs');
 const { db, segredoSessao, dirDados } = require('./src/db');
 const { SQLiteStore, contexto, requireLogin } = require('./src/auth');
-const { cabecalhosSeguranca, auditoriaEscritas } = require('./src/seguranca');
+const { cabecalhosSeguranca, protecaoCsrf, auditoriaEscritas } = require('./src/seguranca');
 
 const app = express();
-const PORTA = process.env.PORTA || 3000;
+const PORTA = process.env.PORTA || process.env.PORT || 3000; // PORT: definida pela hospedagem (Railway)
 app.set('trust proxy', 1); // IP real quando atrás do túnel/proxy
 app.use(cabecalhosSeguranca);
 
@@ -22,9 +22,11 @@ app.use(session({
   secret: segredoSessao,
   resave: false,
   saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', maxAge: 12 * 3600 * 1000 }
+  // secure 'auto': cookie só trafega por HTTPS quando o acesso é por HTTPS (hospedagem/túnel)
+  cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 12 * 3600 * 1000 }
 }));
 app.use(contexto);
+app.use(protecaoCsrf);
 app.use(auditoriaEscritas);
 
 // Helpers disponíveis em todas as telas
@@ -84,7 +86,17 @@ app.locals.STATUS_LEAD = {
   proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido'
 };
 
-// Primeiro uso: enquanto não existir usuário, tudo leva ao /setup
+// Verificação de saúde usada pela hospedagem para saber se o CRM subiu (não expõe dados)
+app.get('/saude', (req, res) => {
+  db.prepare('SELECT 1').get();
+  res.type('text').send('ok');
+});
+
+// Primeiro uso: enquanto não existir usuário, tudo leva ao /setup, que pede o
+// código de primeiro acesso mostrado no registro do servidor
+if (db.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n === 0) {
+  require('./src/seguranca').codigoPrimeiroAcesso();
+}
 app.use((req, res, next) => {
   const total = db.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n;
   if (total === 0 && req.path !== '/setup' && !req.path.startsWith('/style')) {
@@ -125,6 +137,11 @@ app.use((err, req, res, next) => {
   res.status(500).render('erro', { titulo: 'Erro interno', mensagem: 'Algo deu errado. Detalhes em data/logs/erros.log e no terminal do servidor.' });
 });
 
-app.listen(PORTA, () => {
-  console.log(`Owlin Digital rodando em http://localhost:${PORTA}`);
-});
+// Rodando direto (npm start) sobe o servidor; importado pelos testes, só exporta o app.
+if (require.main === module) {
+  app.listen(PORTA, () => {
+    console.log(`Owlin Digital rodando em http://localhost:${PORTA}`);
+  });
+}
+
+module.exports = app;

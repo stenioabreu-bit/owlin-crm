@@ -102,6 +102,34 @@ function cabecalhosSeguranca(req, res, next) {
   next();
 }
 
+// ---- Proteção CSRF ----
+// Recusa ações de escrita vindas de outro site, usando os cabeçalhos que todo
+// navegador atual envia (Sec-Fetch-Site e Origin). Vale para todos os
+// formulários, inclusive os de upload, sem precisar de campo oculto.
+// Complementa o cookie SameSite=Lax.
+const METODOS_SEGUROS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function origemConfiavel(req) {
+  const site = req.get('sec-fetch-site');
+  if (site) return site === 'same-origin' || site === 'none';
+  const origem = req.get('origin');
+  if (origem) {
+    try { return new URL(origem).host === req.get('host'); } catch { return false; }
+  }
+  // Sem nenhum dos dois cabeçalhos: não é um navegador atual (ex.: script);
+  // a requisição ainda depende do cookie de sessão e das permissões.
+  return true;
+}
+
+function protecaoCsrf(req, res, next) {
+  if (METODOS_SEGUROS.has(req.method) || origemConfiavel(req)) return next();
+  auditar(req, 'bloqueado: requisição de outro site', `${req.method} ${req.path}`);
+  res.status(403).render('erro', {
+    titulo: 'Ação bloqueada',
+    mensagem: 'A requisição veio de fora do CRM e foi recusada por segurança. Abra o CRM pelo endereço normal e tente de novo.'
+  });
+}
+
 // ---- Auditoria ----
 const CAMPOS_SENSIVEIS = /senha|credencia|token|segredo/i;
 
@@ -127,8 +155,78 @@ function auditoriaEscritas(req, res, next) {
   next();
 }
 
+// ---- Primeiro acesso ----
+// Enquanto não existe nenhum usuário, criar o administrador exige um código que
+// só aparece na janela do CRM / no registro da hospedagem. Assim, quem achar o
+// endereço do CRM antes da configuração não consegue se tornar administrador.
+let codigoSetup = null;
+
+function codigoPrimeiroAcesso() {
+  if (!codigoSetup) {
+    codigoSetup = Array.from(crypto.randomBytes(12)).map((b) => ALFABETO32[b % 32]).join('');
+    const visivel = codigoSetup.match(/.{4}/g).join('-');
+    console.log('\n  ================ PRIMEIRO ACESSO ================');
+    console.log(`  Código para criar o administrador: ${visivel}`);
+    console.log('  (vale até o administrador ser criado ou o CRM reiniciar)');
+    console.log('  =================================================\n');
+  }
+  return codigoSetup;
+}
+
+function conferirCodigoPrimeiroAcesso(digitado) {
+  const esperado = Buffer.from(codigoPrimeiroAcesso());
+  const d = Buffer.from(String(digitado || '').toUpperCase().replace(/[^A-Z2-7]/g, ''));
+  return d.length === esperado.length && crypto.timingSafeEqual(d, esperado);
+}
+
+function encerrarPrimeiroAcesso() { codigoSetup = null; }
+
+// ---- Redefinição de senha ----
+// O link leva um token aleatório; no banco fica só o hash SHA-256 dele, então
+// quem lê o banco (ou um backup) não consegue usar links pendentes.
+const VALIDADE_REDEFINICAO_MS = 3600 * 1000;
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+// Cria um pedido novo e invalida os anteriores ainda não usados do mesmo usuário.
+function criarPedidoRedefinicao(usuarioId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  db.prepare('UPDATE redefinicao_senha SET usado = 1 WHERE usuario_id = ? AND usado = 0').run(usuarioId);
+  db.prepare('INSERT INTO redefinicao_senha (token, usuario_id, expira_em) VALUES (?, ?, ?)')
+    .run(hashToken(token), usuarioId, Date.now() + VALIDADE_REDEFINICAO_MS);
+  return token;
+}
+
+function buscarPedidoRedefinicao(token) {
+  if (!/^[0-9a-f]{32,128}$/.test(String(token || ''))) return null;
+  return db.prepare(`
+    SELECT r.usuario_id, u.nome
+    FROM redefinicao_senha r JOIN usuarios u ON u.id = r.usuario_id
+    WHERE r.token = ? AND r.usado = 0 AND r.expira_em > ? AND u.ativo = 1
+  `).get(hashToken(token), Date.now());
+}
+
+// Grava a nova senha, consome todos os links pendentes e derruba as sessões
+// abertas do usuário, tudo numa transação.
+function aplicarNovaSenha(usuarioId, senhaHash) {
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE usuarios SET senha_hash = ?, sessao_versao = sessao_versao + 1 WHERE id = ?')
+      .run(senhaHash, usuarioId);
+    db.prepare('UPDATE redefinicao_senha SET usado = 1 WHERE usuario_id = ?').run(usuarioId);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
 module.exports = {
+  codigoPrimeiroAcesso, conferirCodigoPrimeiroAcesso, encerrarPrimeiroAcesso,
+  criarPedidoRedefinicao, buscarPedidoRedefinicao, aplicarNovaSenha, hashToken,
   gerarSegredoTotp, codigoTotp, verificarTotp, urlTotp,
   bloqueioRestante, registrarFalha, limparFalhas,
-  cabecalhosSeguranca, auditar, auditoriaEscritas
+  cabecalhosSeguranca, protecaoCsrf, auditar, auditoriaEscritas
 };

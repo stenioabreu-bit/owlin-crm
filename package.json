@@ -4,7 +4,10 @@
   "description": "CRM Owlin Digital",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dados-teste": "node scripts/dados-teste.js",
+    "teste": "node scripts/teste.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -13,6 +16,9 @@
     "express-session": "^1.18.1",
     "multer": "^2.5.0",
     "qrcode": "^1.5.4",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

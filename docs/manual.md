@@ -1,19 +1,26 @@
 # CRM Owlin Digital — Manual
 
-Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho para disponibilizar o CRM na internet (Cloudflare). Atualizado em 17/11/2026.
+Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho para disponibilizar o CRM na internet (Cloudflare). Atualizado em 08/12/2026.
 
 ---
 
 ## Parte 1 — Uso
 
-### Como abrir o sistema
+### Como acessar o sistema
 
-1. Abra o terminal (PowerShell) na pasta do projeto: `C:\Users\Ferna\Documents\Owlin Digital`.
-2. Rode `npm start`.
-3. Abra o navegador em **http://localhost:3000**. Na rede local (Wi-Fi do escritório), as outras máquinas acessam por **http://192.168.1.77:3000** (regra de firewall "Owlin Digital (porta 3000)", perfil Privado).
-4. Para encerrar, volte ao terminal e pressione `Ctrl+C`.
+O CRM fica **hospedado na Railway** (Parte 3) e funciona 24 horas por dia: a equipe abre o link do CRM no navegador, de qualquer lugar, e faz login. Ninguém precisa ligar computador nenhum.
 
-No primeiro acesso o sistema pede a criação do usuário administrador. Depois disso, o acesso é sempre pela tela de login.
+**Primeiro acesso (uma vez só):** o sistema pede a criação do usuário administrador e um **código de primeiro acesso**. O código aparece no registro da Railway (Parte 3, "Código de primeiro acesso") e protege o sistema: quem achar o link antes não consegue virar administrador. Depois disso, o acesso é sempre pela tela de login, e os demais usuários são criados na tela Usuários.
+
+### Rodar num computador (testes)
+
+Para testar sem mexer no CRM da Railway: no computador, dê **dois cliques em "Iniciar CRM"** (arquivo `Iniciar CRM.cmd` na pasta do sistema). Abre uma janela com os endereços de acesso, e o navegador abre sozinho. Para desligar, feche a janela.
+
+- **Atenção:** rodando no computador, os dados ficam **nesse computador**, separados dos da Railway. Use para testes, não para o trabalho do dia a dia.
+- Na primeira vez (e depois de cada atualização) ele prepara o sistema sozinho: leva alguns segundos e precisa de internet.
+- O computador precisa do **Node.js** (versão LTS, em https://nodejs.org). Se faltar, o atalho avisa.
+- O código de primeiro acesso aparece na própria janela.
+- Outros computadores do mesmo Wi-Fi acessam pelo endereço "Na rede do escritório" mostrado na janela, se o Firewall do Windows permitir a porta 3000.
 
 ### Esqueceu sua senha
 
@@ -93,7 +100,7 @@ Catálogo com **preço padrão** opcional, sugerido ao criar contrato. Serviço 
 Etiquetas com cor (ex.: carteira #01 a #04). A exclusão remove de todos os clientes.
 
 #### Integrações
-Conexões por cliente (GSC, GA4, GTM e outras). Administradores editam credenciais e configuração em JSON; credenciais salvas nunca são reexibidas — preencher substitui, vazio mantém. A coleta automática das APIs será ligada nas próximas versões.
+Conexões por cliente (GSC, GA4, GTM e outras). Administradores editam credenciais e configuração em JSON; credenciais salvas nunca são reexibidas — preencher substitui, vazio mantém. No banco elas ficam **cifradas** (AES-256-GCM); a chave fica em `data/chave-credenciais.txt` (ver Backup). A coleta automática das APIs será ligada nas próximas versões.
 
 #### Usuários (só Administrador)
 Criar usuários, mudar nível, desativar e redefinir senha. Não dá para rebaixar nem desativar o próprio usuário. O botão "Redefinir 2FA" desativa a verificação em duas etapas de quem perdeu o celular, para a pessoa reativar no aparelho novo.
@@ -130,7 +137,7 @@ Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloq
 - **bcryptjs** — hash de senhas (também confirma a senha nos abonos).
 - **express-session** com store próprio em SQLite.
 - **multer** — upload dos anexos do Financeiro (`data/anexos/`) e das planilhas de leads (temporárias em `data/importacoes/`, apagadas após importar).
-- **xlsx (SheetJS)** — leitura das planilhas de leads.
+- **xlsx (SheetJS) 0.20.3** — leitura das planilhas de leads. Instalada do canal oficial do fabricante (cdn.sheetjs.com), porque a versão do registro npm (0.18.5) está abandonada e tem vulnerabilidades; o `package-lock.json` fixa o arquivo e o hash de integridade.
 - **qrcode** — gera o QR code de cadastro da verificação em duas etapas.
 - **src/seguranca.js** — TOTP, limite de tentativas, cabeçalhos de segurança e auditoria.
 - **src/validador-site.js** — varredura do site do lead (fetch nativo, timeout 12 s) e regras sinal → produto.
@@ -139,16 +146,20 @@ Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloq
 
 ```
 Owlin Digital/
+├── Iniciar CRM.cmd      Atalho para ligar o CRM (dois cliques)
 ├── server.js            Entrada: Express, sessão, helpers e montagem das rotas
 ├── package.json
 ├── public/style.css     Estilo de todas as telas
 ├── data/                Criada no primeiro start (FAZER BACKUP DAQUI; não versionar)
 │   ├── owlin.db         Banco SQLite
 │   ├── anexos/          Contratos, boletos e comprovantes
-│   └── segredo-sessao.txt
+│   ├── segredo-sessao.txt
+│   └── chave-credenciais.txt  Chave que cifra as credenciais de integração
 ├── src/
 │   ├── db.js            Esquema + migrações (garantirColuna)
 │   ├── auth.js          Sessão, requireLogin, requireNivel
+│   ├── seguranca.js     2FA, limite de tentativas, CSRF, redefinição de senha, auditoria
+│   ├── cofre.js         Criptografia das credenciais de integração
 │   ├── util.js          parseMoeda, tentativas sem retorno, Health Score
 │   ├── validador-site.js
 │   ├── rotas/           auth, painel, agenda, tarefas, reunioes, health,
@@ -171,7 +182,7 @@ Arquivo `data/owlin.db`; esquema criado e migrado automaticamente no start (`src
 | `interacoes` | registro com resultado, retorno prometido e quem registrou |
 | `briefings` | tipo, status e datas de cada etapa |
 | `etiquetas` / `cliente_etiquetas` | etiquetas e vínculo N:N |
-| `integracoes` | provedor, status, credenciais/config (JSON) |
+| `integracoes` | provedor, status, credenciais (JSON cifrado), config (JSON) |
 | `health_scores` | 1 por cliente, 5 critérios |
 | `pesquisas` | NPS + CSAT por data |
 | `tarefas` | kanban com prioridade e prazo |
@@ -189,13 +200,14 @@ Exclusão de cliente apaga em cascata o que é dele. Migração de esquema: `CRE
 
 ### Backup
 
-Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
+Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.txt`) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
 
 ### Operação
 
-- Iniciar: `npm start` (porta padrão 3000; variável `PORTA` muda).
-- Logs e erros: terminal onde o servidor roda.
-- Instância de teste sem tocar nos dados reais: variável `DADOS_DIR` apontando para outra pasta.
+- Iniciar: dois cliques em `Iniciar CRM.cmd` (ou `npm start` no terminal). Porta padrão 3000; a variável `PORTA` muda.
+- Logs e erros: a janela do CRM e `data/logs/erros.log`.
+- Instância de teste sem tocar nos dados reais: `npm run dados-teste` e depois `npm run teste` (porta 3100, base fictícia em `dados-teste/`), ou variável `DADOS_DIR` apontando para outra pasta.
+- Testes automatizados: `npm test`.
 - Reset do único admin: `node redefinir-senha.js email`.
 
 ### Métodos de segurança aplicados
@@ -208,10 +220,17 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado �
 6. **Anti-SSRF** no validador de site: a varredura resolve o DNS e recusa endereços internos (localhost, 10.x, 172.16–31.x, 192.168.x, 169.254.x, IPv6 privados), inclusive em redirecionamentos.
 7. **Uploads restritos**: extensões permitidas (PDF/imagem/Word nas finanças; planilhas na importação), tamanho máximo, nome de arquivo re-gerado no disco, download sempre com o nome original via rota autenticada.
 8. **Abonos financeiros** exigem re-digitar a própria senha e ficam registrados (quem, quando, motivo).
-9. **Sessões**: cookie httpOnly + SameSite=Lax, expiração de 12 h, segredo persistente fora do código.
+9. **Sessões**: cookie httpOnly + SameSite=Lax, expiração de 12 h, segredo persistente fora do código. O ID da sessão é trocado a cada login. O usuário é conferido no banco a cada requisição: mudança de nível vale na hora; desativar o usuário, trocar a senha dele ou redefinir o 2FA dele encerra todas as sessões abertas.
 10. **Permissões no servidor** em toda rota (admin/equipe/leitura); exclusões só admin.
+11. **Proteção CSRF**: ações de escrita vindas de outro site são recusadas (cabeçalhos `Sec-Fetch-Site`/`Origin`) e registradas nos Logs como "bloqueado: requisição de outro site".
+12. **Links de redefinição de senha**: o banco guarda só o hash do token; o link vale uma vez, por 1 hora, e gerar um novo invalida o anterior. Usar o link encerra as sessões abertas da pessoa.
+13. **Testes automatizados** de login, 2FA, permissões, sessão, CSRF e redefinição de senha (`npm test`).
 
-**Limites conhecidos (honestos):** credenciais de integração ainda em texto no banco local — **criptografá-las é obrigatório antes de expor na internet**; não há proteção CSRF por token (mitigada pelo SameSite=Lax); o CSP usa 'unsafe-inline' por causa dos scripts de tela; a biblioteca xlsx (0.18.5) tem vulnerabilidades conhecidas para planilhas maliciosas — importe apenas planilhas da própria equipe.
+14. **Credenciais de integração cifradas** no banco (AES-256-GCM, criptografia nativa do Node). A chave fica em `data/chave-credenciais.txt` (criada no primeiro start) ou, se definida, na variável de ambiente `CHAVE_CREDENCIAIS` (32 bytes em base64). Credenciais antigas em texto são cifradas automaticamente no start. As telas de lista e a ficha do cliente nem carregam as credenciais.
+
+**Sobre a chave das credenciais:** sem ela, as credenciais salvas não podem ser lidas (o resto do CRM funciona normalmente; basta recadastrá-las). Por isso ela entra no backup da pasta `data/`. Para que um backup roubado da pasta `data/` não abra as credenciais, use a variável `CHAVE_CREDENCIAIS` e guarde a chave em outro lugar (ex.: gerenciador de senhas). Se o start mostrar "ATENÇÃO: as credenciais de integração salvas não abrem com a chave atual", a chave em uso não é a original.
+
+**Limites conhecidos (honestos):** o CSP usa 'unsafe-inline' por causa dos scripts de tela; na Railway ainda não há backup automático definido (Parte 3).
 
 ### Logs e sustentação
 
@@ -223,7 +242,7 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado �
 ### Como estender
 
 1. Nova tela: `src/rotas/<modulo>.js` (Router + `requireNivel`), registrar em `server.js`, vista em `src/vistas/`, link no menu em `partials/topo.ejs`.
-2. API de integração (GSC/GA4/GTM): criar `src/integracoes/<provedor>.js` recebendo `credenciais`/`config`, instalar `googleapis` quando chegar a hora e atualizar `integracoes.status`.
+2. API de integração (GSC/GA4/GTM): criar `src/integracoes/<provedor>.js` recebendo `credenciais`/`config` (ler as credenciais com `decifrar(conexao.credenciais)` de `src/cofre.js`), instalar `googleapis` quando chegar a hora e atualizar `integracoes.status`.
 3. Regras de oferta do Comercial: editar `sugerirProdutos` em `src/validador-site.js`.
 
 ### Migração futura para Docker + PostgreSQL
@@ -231,15 +250,47 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado �
 1. **Banco**: todo acesso passa por `src/db.js`; trocar por adaptador `pg` com a mesma interface. Ajustes: `AUTOINCREMENT` → `IDENTITY`, `datetime('now','localtime')` → `now()`, parâmetros `?` → `$1...`.
 2. **Dados**: exportar do SQLite e importar na ordem das FKs.
 3. **Docker**: dois containers (app + PostgreSQL) via docker-compose, conexão por variáveis de ambiente.
-4. **Obrigatório ao expor**: HTTPS, `cookie.secure`, criptografia das credenciais, senha forte.
+4. **Obrigatório ao expor**: HTTPS, `cookie.secure`, senha forte. Levar `chave-credenciais.txt` (ou a variável `CHAVE_CREDENCIAIS`) junto com os dados, senão as credenciais de integração precisam ser recadastradas.
 
 ---
 
-## Parte 3 — Disponibilizar na internet (Cloudflare Tunnel)
+## Parte 3 — Hospedagem na Railway (produção)
 
-Objetivo: a equipe (4 usuários) acessar o CRM por **https://crm.owlin.com.br**, sem abrir porta no roteador, com o Cloudflare Access na frente (só e-mails autorizados chegam à tela de login).
+O CRM roda na **Railway** (railway.com), um serviço de hospedagem: nenhum computador do escritório precisa ficar ligado.
 
-**Estado atual:** `cloudflared` 2026.11.0 já instalado neste PC (`C:\Program Files (x86)\cloudflared\cloudflared.exe`). O DNS do owlin.com.br está na **Hostinger** (`ns1/ns2.dns-parking.com`) — o passo 1 ainda não foi feito.
+| Item | Valor |
+|---|---|
+| Conta | a do responsável pela Owlin (login na Railway) |
+| Projeto / serviço | `owlin-crm` / `crm` (ambiente `production`) |
+| Dados (banco, anexos, chaves) | volume `crm-dados`, montado em `/data` |
+| Código | repositório GitHub `owlin-crm`; a Railway publica sozinha a cada mudança no branch configurado no serviço |
+| Como é montado | `Dockerfile` (Node 24) + `railway.json` (exige o volume em `/data`, verifica a saúde em `/saude`, reinicia em falha) |
+| Link | Railway → projeto `owlin-crm` → serviço `crm` → Settings → Networking (domínio `*.up.railway.app`) |
+| Custo | plano Hobby, cerca de US$ 5/mês com o uso incluído (conferir em railway.com/pricing) |
+
+**Código de primeiro acesso:** Railway → projeto `owlin-crm` → serviço `crm` → aba **Deployments** → publicação ativa → **View logs**. Procure o bloco "PRIMEIRO ACESSO". O código muda a cada reinício e deixa de valer quando o administrador é criado.
+
+**Atualizar o sistema:** juntar a mudança no branch publicado (Pull Request aprovado e mesclado). A Railway monta e publica sozinha; durante a troca o CRM fica fora do ar por alguns segundos (o volume não pode estar em duas versões ao mesmo tempo). Se a nova versão não passar na verificação de saúde, a anterior continua no ar.
+
+**Erros:** os registros (logs) ficam na mesma tela de Deployments; os erros internos também ficam em `/data/logs/erros.log`.
+
+**Variáveis:** nenhuma é obrigatória. Opcional: `CHAVE_CREDENCIAIS` (ver "Sobre a chave das credenciais", Parte 2). Nunca coloque segredos no código.
+
+**Backup:** **pendente de definição.** Os dados estão só no volume da Railway. Backups automáticos de volume dependem do plano contratado; até isso ser decidido, não há cópia automática. Ver "Limites conhecidos".
+
+**Antes de passar o link para a equipe:** cada pessoa usa senha forte e **ativa a verificação em duas etapas** (tela Segurança). O link é público; quem protege os dados é o login do CRM (com limite de tentativas, 2FA e as demais proteções da Parte 2).
+
+**Privacidade (LGPD):** os dados ficam em servidores da Railway fora do Brasil. Avaliar com quem cuida da LGPD da Owlin (finalidade, contratos e transferência internacional) — este manual não garante conformidade.
+
+## Parte 4 — Alternativa: computador do escritório com link fixo (Cloudflare)
+
+*Não é o caminho em uso (a produção está na Railway, Parte 3). Fica registrado caso a Owlin prefira voltar a rodar num computador próprio.*
+
+Objetivo: a equipe abre **https://crm.owlin.com.br** de qualquer lugar, sem instalar nada. O CRM continua rodando no computador fixo do escritório (atalho "Iniciar CRM"); a Cloudflare, no plano gratuito, liga esse computador ao link sem abrir porta no roteador e só deixa passar os e-mails da equipe.
+
+É configurado **uma vez só**, por quem administra o domínio e a conta da Cloudflare. Nenhum segredo precisa ser enviado a ninguém nem salvo na pasta do sistema. Os nomes das telas da Cloudflare podem mudar um pouco com o tempo; a documentação oficial está em https://developers.cloudflare.com/tunnel/.
+
+**Estado em 17/11/2026:** o DNS do owlin.com.br está na **Hostinger** (`ns1/ns2.dns-parking.com`) — o passo 1 ainda não foi feito.
 
 ### Passo 1 — Levar o domínio para a Cloudflare (ação do Fernando, ~15 min + propagação)
 
@@ -248,60 +299,35 @@ Objetivo: a equipe (4 usuários) acessar o CRM por **https://crm.owlin.com.br**,
 3. A Cloudflare mostra 2 nameservers (ex.: `ana.ns.cloudflare.com`). No painel da **Hostinger**, em Domínios → owlin.com.br → Nameservers, trocar os dois atuais pelos da Cloudflare.
 4. Aguardar o site ficar **Active** no painel da Cloudflare (minutos a algumas horas).
 
-### Passo 2 — Criar o túnel (no PC do servidor; pode ser guiado pelo assistente)
+### Passo 2 — Criar o túnel (painel da Cloudflare + computador do escritório, ~10 min)
 
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel login
-```
-Abre o navegador: entrar na conta Cloudflare e autorizar o domínio owlin.com.br (gera o certificado em `%USERPROFILE%\.cloudflared\cert.pem`).
+1. No painel da Cloudflare, abra **Networking → Tunnels** (em contas mais antigas: Zero Trust → Networks → Tunnels) e crie um túnel do tipo **Cloudflared** com o nome `owlin-crm`.
+2. Escolha o ambiente **Windows**. O painel mostra o link para baixar o `cloudflared` e um comando com um código longo (o token do túnel).
+3. No computador do escritório: instale o `cloudflared` pelo link do painel (se já estiver instalado, pule). Abra o **Prompt de Comando como administrador** e cole o comando mostrado no painel (`cloudflared.exe service install <token>`). Isso instala o túnel como serviço do Windows: ele liga sozinho junto com o computador.
+4. De volta ao painel, o túnel deve aparecer como conectado. Em **Routes → Add route → Published application**, preencha: Subdomain `crm`, Domain `owlin.com.br`, Service **HTTP**, URL `localhost:3000`. Salve.
 
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel create owlin-crm
-```
-Anotar o **ID do túnel** exibido (gera também o arquivo de credenciais `.json` na pasta `.cloudflared`).
+O token funciona como a senha do túnel: não salve em arquivo nem mande por mensagem. Se vazar, gere um novo no painel (no próprio túnel) e repita o item 3.
 
-Criar `%USERPROFILE%\.cloudflared\config.yml`:
+### Passo 3 — Liberar só a equipe (Cloudflare Access — obrigatório antes de divulgar o link)
 
-```yaml
-tunnel: <ID-do-tunel>
-credentials-file: C:\Users\Ferna\.cloudflared\<ID-do-tunel>.json
-ingress:
-  - hostname: crm.owlin.com.br
-    service: http://localhost:3000
-  - service: http_status:404
-```
+No painel: **Zero Trust → Access → Applications → Add an application → Self-hosted** (plano Free, até 50 usuários).
 
-Apontar o DNS do subdomínio para o túnel:
+1. Domínio da aplicação: `crm.owlin.com.br`.
+2. Policy "Equipe Owlin": Action **Allow**, Include → **Emails** → os e-mails da equipe.
+3. Método de login: **One-time PIN** (código enviado por e-mail). Contas novas vêm com o login da própria Cloudflare como padrão; marque o One-time PIN.
+4. Salve. A partir daí, quem abre o link recebe um código no e-mail autorizado e só depois chega à tela de login do CRM.
 
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns owlin-crm crm.owlin.com.br
-```
+Para incluir ou tirar alguém: edite a lista de e-mails da policy **e** crie ou desative o usuário na tela Usuários do CRM.
 
-### Passo 3 — Rodar como serviço do Windows (sobrevive a reinicializações)
+### Passo 4 — Testar
 
-Em PowerShell **como administrador**:
-
-```powershell
-& "C:\Program Files (x86)\cloudflared\cloudflared.exe" service install
-```
-
-O serviço "cloudflared" inicia junto com o Windows. O CRM (`npm start`) também precisa estar rodando — o ideal é registrá-lo como tarefa agendada de inicialização ou serviço (pode ser feito com o assistente).
-
-### Passo 4 — Proteger com Cloudflare Access (obrigatório antes de divulgar a URL)
-
-No painel Cloudflare → Zero Trust (plano Free, até 50 usuários):
-
-1. Access → Applications → Add application → Self-hosted.
-2. Application domain: `crm.owlin.com.br`.
-3. Policy "Equipe Owlin": Action **Allow**, Include → Emails → os 4 e-mails da equipe.
-4. Salvar. A partir daí, quem abrir a URL precisa confirmar um código recebido no e-mail autorizado antes de chegar ao CRM.
+Com o CRM ligado no computador (atalho "Iniciar CRM"), a janela deve mostrar "Acesso externo: LIGADO". Abra https://crm.owlin.com.br num celular **fora** do Wi-Fi do escritório: deve pedir o código do e-mail e depois o login do CRM. Se aparecer um erro da Cloudflare (502/1033), o CRM está desligado ou o computador está sem internet.
 
 ### Passo 5 — Reforços no app antes de publicar
 
-Já aplicados em 17/11/2026 (detalhes em "Métodos de segurança aplicados", Parte 2): limite de tentativas de login, verificação em duas etapas, anti-SSRF no validador, cabeçalhos de segurança e trilha de auditoria. Antes de divulgar a URL pública restam:
+Já aplicados (detalhes em "Métodos de segurança aplicados", Parte 2): limite de tentativas de login, verificação em duas etapas, anti-SSRF no validador, cabeçalhos de segurança e trilha de auditoria (17/11/2026); sessão revalidada a cada requisição, proteção CSRF, links de redefinição em hash, credenciais de integração cifradas e SheetJS sem vulnerabilidades conhecidas (08/12/2026). Antes de divulgar a URL pública resta:
 
 1. Conferir senha forte dos 4 usuários e **ativar o 2FA de cada um** (tela Segurança).
-2. Criptografar as credenciais de integração (quando as APIs forem ligadas).
 
 ### Riscos que permanecem mesmo com tudo acima
 

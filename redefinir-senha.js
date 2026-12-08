@@ -2,8 +2,8 @@
 //   node redefinir-senha.js email@dominio
 // Gera um link de redefinição válido por 1 hora e o imprime no terminal.
 // Rodar no próprio computador do servidor, dentro da pasta do sistema.
-const crypto = require('crypto');
 const { db } = require('./src/db');
+const { criarPedidoRedefinicao } = require('./src/seguranca');
 
 const email = (process.argv[2] || '').trim().toLowerCase();
 if (!email) {
@@ -21,9 +21,7 @@ if (!u.ativo) {
   process.exit(1);
 }
 
-const token = crypto.randomBytes(24).toString('hex');
-db.prepare('INSERT INTO redefinicao_senha (token, usuario_id, expira_em) VALUES (?, ?, ?)')
-  .run(token, u.id, Date.now() + 3600 * 1000);
+const token = criarPedidoRedefinicao(u.id);
 
 const porta = process.env.PORTA || 3000;
 console.log(`Link de redefinição para ${u.nome} (válido por 1 hora):`);

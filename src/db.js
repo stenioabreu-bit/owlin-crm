@@ -7,7 +7,13 @@ const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
-const dirDados = process.env.DADOS_DIR || path.join(__dirname, '..', 'data');
+// Pasta dos dados: DADOS_DIR, ou o volume da Railway (hospedagem), ou data/ no projeto.
+const naRailway = !!(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
+if (naRailway && !process.env.DADOS_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+  // Sem volume, o disco da Railway é apagado a cada publicação: os dados se perderiam.
+  throw new Error('Na Railway o CRM precisa de um volume (montado em /data) para guardar os dados.');
+}
+const dirDados = process.env.DADOS_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, '..', 'data');
 if (!fs.existsSync(dirDados)) fs.mkdirSync(dirDados, { recursive: true });
 
 const db = new DatabaseSync(path.join(dirDados, 'owlin.db'));
@@ -333,6 +339,9 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status)');
 // Verificação em duas etapas (TOTP)
 garantirColuna('usuarios', 'totp_segredo', 'TEXT');
 garantirColuna('usuarios', 'totp_ativo', 'INTEGER NOT NULL DEFAULT 0');
+// Versão da sessão: incrementada ao desativar o usuário ou trocar a senha,
+// derruba todas as sessões abertas dele na próxima requisição.
+garantirColuna('usuarios', 'sessao_versao', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria(usuario_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_auditoria_criado ON auditoria(criado_em)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_briefings_cliente ON briefings(cliente_id)');
@@ -347,6 +356,11 @@ if (!fs.existsSync(arqSegredo)) {
   fs.writeFileSync(arqSegredo, crypto.randomBytes(32).toString('hex'));
 }
 const segredoSessao = fs.readFileSync(arqSegredo, 'utf8').trim();
+
+// Credenciais de integração cifradas no banco (chave fora do banco: ver src/cofre.js)
+const cofre = require('./cofre');
+cofre.iniciarCofre(dirDados);
+cofre.migrarCredenciais(db);
 
 // Pasta dos anexos (boletos, comprovantes, contratos manuais)
 const dirAnexos = path.join(dirDados, 'anexos');

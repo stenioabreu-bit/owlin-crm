@@ -4,13 +4,17 @@
 const express = require('express');
 const { db } = require('../db');
 const { requireNivel } = require('../auth');
+// Credenciais vão cifradas para o banco; o código das APIs (quando existir)
+// lê com decifrar(conexao.credenciais) de src/cofre.js.
+const { cifrar } = require('../cofre');
 
 const rotas = express.Router();
 
 // Visão geral: todos os clientes ativos x provedores
 rotas.get('/integracoes', (req, res) => {
   const clientes = db.prepare("SELECT id, nome FROM clientes WHERE status != 'encerrado' ORDER BY nome COLLATE NOCASE").all();
-  const conexoes = db.prepare('SELECT * FROM integracoes').all();
+  // A lista não carrega as credenciais: só quem edita precisa saber que existem
+  const conexoes = db.prepare('SELECT id, cliente_id, provedor, nome, status, atualizado_em FROM integracoes').all();
   const mapa = {}; // mapa[cliente_id][provedor] = conexao
   for (const c of conexoes) {
     (mapa[c.cliente_id] = mapa[c.cliente_id] || {})[c.provedor] = c;
@@ -43,7 +47,7 @@ rotas.post('/integracoes', requireNivel('admin'), (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(cliente_id, provedor, (nome || '').trim() || null,
     status || 'nao_configurada',
-    (credenciais || '').trim() || null,
+    cifrar((credenciais || '').trim() || null),
     (config || '').trim() || null,
     (observacoes || '').trim() || null);
   req.session.flash = 'Conexão criada.';
@@ -76,7 +80,8 @@ rotas.post('/integracoes/:id', requireNivel('admin'), (req, res, next) => {
     });
   }
   // Credenciais: campo vazio mantém as já salvas; texto novo substitui.
-  const credenciais = (req.body.credenciais || '').trim() || atual.credenciais;
+  const novas = (req.body.credenciais || '').trim();
+  const credenciais = novas ? cifrar(novas) : atual.credenciais;
   db.prepare(`
     UPDATE integracoes SET nome = ?, status = ?, credenciais = ?, config = ?, observacoes = ?,
       atualizado_em = datetime('now','localtime')

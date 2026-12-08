@@ -4,11 +4,15 @@
   <p class="subtitulo">Primeiro acesso: crie o usuário administrador do sistema.</p>
   <% if (erro) { %><div class="alerta"><%= erro %></div><% } %>
   <form method="post" action="/setup">
+    <label>Código de primeiro acesso
+      <input type="text" name="codigo" required autofocus autocomplete="off" placeholder="XXXX-XXXX-XXXX">
+      <span class="mini">Aparece na janela do CRM (atalho "Iniciar CRM") ou no registro da hospedagem. Protege o sistema para que só quem o instalou crie o administrador.</span>
+    </label>
     <label>Seu nome
-      <input type="text" name="nome" required autofocus>
+      <input type="text" name="nome" required value="<%= valores.nome || '' %>">
     </label>
     <label>E-mail
-      <input type="email" name="email" required>
+      <input type="email" name="email" required value="<%= valores.email || '' %>">
     </label>
     <label>Senha (mínimo 8 caracteres)
       <input type="password" name="senha" minlength="8" required>

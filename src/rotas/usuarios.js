@@ -1,8 +1,8 @@
 const express = require('express');
-const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
-const { requireNivel } = require('../auth');
+const { requireNivel, encerrarSessoesDe } = require('../auth');
+const { criarPedidoRedefinicao, aplicarNovaSenha } = require('../seguranca');
 
 const rotas = express.Router();
 
@@ -42,9 +42,7 @@ rotas.post('/usuarios/:id/redefinicao', (req, res) => {
     req.session.flash = 'Usuário não encontrado ou desativado.';
     return res.redirect('/usuarios');
   }
-  const token = crypto.randomBytes(24).toString('hex');
-  db.prepare('INSERT INTO redefinicao_senha (token, usuario_id, expira_em) VALUES (?, ?, ?)')
-    .run(token, u.id, Date.now() + 3600 * 1000);
+  const token = criarPedidoRedefinicao(u.id);
   req.session.linkRedefinicao = {
     nome: u.nome,
     url: `${req.protocol}://${req.get('host')}/redefinir/${token}`
@@ -54,7 +52,13 @@ rotas.post('/usuarios/:id/redefinicao', (req, res) => {
 
 // Redefine o 2FA de quem perdeu o celular: desativa para a pessoa reativar no aparelho novo.
 rotas.post('/usuarios/:id/redefinir-2fa', (req, res) => {
-  db.prepare('UPDATE usuarios SET totp_ativo = 0, totp_segredo = NULL WHERE id = ?').run(req.params.id);
+  const r = db.prepare('UPDATE usuarios SET totp_ativo = 0, totp_segredo = NULL WHERE id = ?').run(req.params.id);
+  if (!r.changes) {
+    req.session.flash = 'Usuário não encontrado.';
+    return res.redirect('/usuarios');
+  }
+  // Celular perdido pode estar em outras mãos: encerra as sessões abertas da pessoa
+  if (Number(req.params.id) !== req.session.usuario.id) encerrarSessoesDe(req.params.id);
   req.session.flash = 'Verificação em duas etapas desativada para o usuário — ele pode reativar em "Segurança".';
   res.redirect('/usuarios');
 });
@@ -70,13 +74,27 @@ rotas.post('/usuarios/:id', (req, res) => {
     req.session.flash = 'Nível inválido.';
     return res.redirect('/usuarios');
   }
-  db.prepare('UPDATE usuarios SET nivel = ?, ativo = ? WHERE id = ?').run(nivel, ativo === '1' ? 1 : 0, id);
+  const antes = db.prepare('SELECT ativo FROM usuarios WHERE id = ?').get(id);
+  if (!antes) {
+    req.session.flash = 'Usuário não encontrado.';
+    return res.redirect('/usuarios');
+  }
+  const novoAtivo = ativo === '1' ? 1 : 0;
+  db.prepare('UPDATE usuarios SET nivel = ?, ativo = ? WHERE id = ?').run(nivel, novoAtivo, id);
+  // Desativado: as sessões abertas caem na próxima requisição (a mudança de
+  // nível já vale na hora, porque o nível é relido do banco a cada requisição).
+  if (antes.ativo && !novoAtivo) encerrarSessoesDe(id);
   if (nova_senha && nova_senha.trim()) {
     if (nova_senha.length < 8) {
       req.session.flash = 'Nível salvo, mas a nova senha foi ignorada: precisa ter pelo menos 8 caracteres.';
       return res.redirect('/usuarios');
     }
-    db.prepare('UPDATE usuarios SET senha_hash = ? WHERE id = ?').run(bcrypt.hashSync(nova_senha, 10), id);
+    // A troca de senha também encerra as sessões abertas do usuário
+    aplicarNovaSenha(id, bcrypt.hashSync(nova_senha, 10));
+    if (id === req.session.usuario.id) {
+      // Quem trocou a própria senha continua logado nesta sessão; as outras caem
+      req.session.usuario.versao = db.prepare('SELECT sessao_versao FROM usuarios WHERE id = ?').get(id).sessao_versao;
+    }
   }
   req.session.flash = 'Usuário atualizado.';
   res.redirect('/usuarios');
