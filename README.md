@@ -11,9 +11,9 @@ npm install   (só na primeira vez)
 npm start
 ```
 
-No computador do escritório, basta dar dois cliques em **Iniciar CRM.cmd** (ele instala o que faltar e abre o navegador).
+Produção: hospedado na **Railway** (Parte 3 do manual) — a equipe só abre o link e faz login.
 
-Abra http://localhost:3000. No primeiro acesso o sistema pede a criação do administrador. Para a equipe acessar de qualquer lugar por https://crm.owlin.com.br, veja a Parte 3 do manual.
+Para testar num computador: dois cliques em **Iniciar CRM.cmd** (ele instala o que faltar e abre o navegador) e abra http://localhost:3000. No primeiro acesso o sistema pede a criação do administrador e o código de primeiro acesso mostrado na janela.
 
 ## Documentação
 

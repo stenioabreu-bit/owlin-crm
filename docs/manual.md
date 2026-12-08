@@ -6,22 +6,21 @@ Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho pa
 
 ## Parte 1 — Uso
 
-### Como ligar o sistema
+### Como acessar o sistema
 
-No computador do escritório, dê **dois cliques em "Iniciar CRM"** (arquivo `Iniciar CRM.cmd` na pasta do sistema; vale criar um atalho na Área de Trabalho). Abre uma janela preta com os endereços de acesso, e o navegador abre sozinho.
+O CRM fica **hospedado na Railway** (Parte 3) e funciona 24 horas por dia: a equipe abre o link do CRM no navegador, de qualquer lugar, e faz login. Ninguém precisa ligar computador nenhum.
 
-- **Não feche essa janela** enquanto a equipe estiver usando. Para desligar o CRM, feche a janela.
-- Se o CRM já estiver ligado, o atalho só avisa e abre o navegador.
+**Primeiro acesso (uma vez só):** o sistema pede a criação do usuário administrador e um **código de primeiro acesso**. O código aparece no registro da Railway (Parte 3, "Código de primeiro acesso") e protege o sistema: quem achar o link antes não consegue virar administrador. Depois disso, o acesso é sempre pela tela de login, e os demais usuários são criados na tela Usuários.
+
+### Rodar num computador (testes)
+
+Para testar sem mexer no CRM da Railway: no computador, dê **dois cliques em "Iniciar CRM"** (arquivo `Iniciar CRM.cmd` na pasta do sistema). Abre uma janela com os endereços de acesso, e o navegador abre sozinho. Para desligar, feche a janela.
+
+- **Atenção:** rodando no computador, os dados ficam **nesse computador**, separados dos da Railway. Use para testes, não para o trabalho do dia a dia.
 - Na primeira vez (e depois de cada atualização) ele prepara o sistema sozinho: leva alguns segundos e precisa de internet.
-- **Para ligar sozinho junto com o computador:** aperte Win+R, digite `shell:startup`, Enter, e coloque nessa pasta um atalho para `Iniciar CRM.cmd`.
 - O computador precisa do **Node.js** (versão LTS, em https://nodejs.org). Se faltar, o atalho avisa.
-
-**Como a equipe acessa:**
-
-- De qualquer lugar: **https://crm.owlin.com.br**, depois da configuração única da Parte 3. A janela do CRM mostra "Acesso externo: LIGADO" quando está funcionando.
-- No Wi-Fi do escritório: o endereço "Na rede do escritório" mostrado na janela (ex.: http://192.168.1.77:3000). Para isso o Firewall do Windows precisa permitir a porta 3000 (regra "Owlin Digital (porta 3000)", perfil Privado).
-
-No primeiro acesso o sistema pede a criação do usuário administrador. Depois disso, o acesso é sempre pela tela de login.
+- O código de primeiro acesso aparece na própria janela.
+- Outros computadores do mesmo Wi-Fi acessam pelo endereço "Na rede do escritório" mostrado na janela, se o Firewall do Windows permitir a porta 3000.
 
 ### Esqueceu sua senha
 
@@ -231,7 +230,7 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.tx
 
 **Sobre a chave das credenciais:** sem ela, as credenciais salvas não podem ser lidas (o resto do CRM funciona normalmente; basta recadastrá-las). Por isso ela entra no backup da pasta `data/`. Para que um backup roubado da pasta `data/` não abra as credenciais, use a variável `CHAVE_CREDENCIAIS` e guarde a chave em outro lugar (ex.: gerenciador de senhas). Se o start mostrar "ATENÇÃO: as credenciais de integração salvas não abrem com a chave atual", a chave em uso não é a original.
 
-**Limites conhecidos (honestos):** o CSP usa 'unsafe-inline' por causa dos scripts de tela.
+**Limites conhecidos (honestos):** o CSP usa 'unsafe-inline' por causa dos scripts de tela; na Railway ainda não há backup automático definido (Parte 3).
 
 ### Logs e sustentação
 
@@ -255,7 +254,37 @@ Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.tx
 
 ---
 
-## Parte 3 — Acesso pela internet (link fixo pela Cloudflare)
+## Parte 3 — Hospedagem na Railway (produção)
+
+O CRM roda na **Railway** (railway.com), um serviço de hospedagem: nenhum computador do escritório precisa ficar ligado.
+
+| Item | Valor |
+|---|---|
+| Conta | a do responsável pela Owlin (login na Railway) |
+| Projeto / serviço | `owlin-crm` / `crm` (ambiente `production`) |
+| Dados (banco, anexos, chaves) | volume `crm-dados`, montado em `/data` |
+| Código | repositório GitHub `owlin-crm`; a Railway publica sozinha a cada mudança no branch configurado no serviço |
+| Como é montado | `Dockerfile` (Node 24) + `railway.json` (exige o volume em `/data`, verifica a saúde em `/saude`, reinicia em falha) |
+| Link | Railway → projeto `owlin-crm` → serviço `crm` → Settings → Networking (domínio `*.up.railway.app`) |
+| Custo | plano Hobby, cerca de US$ 5/mês com o uso incluído (conferir em railway.com/pricing) |
+
+**Código de primeiro acesso:** Railway → projeto `owlin-crm` → serviço `crm` → aba **Deployments** → publicação ativa → **View logs**. Procure o bloco "PRIMEIRO ACESSO". O código muda a cada reinício e deixa de valer quando o administrador é criado.
+
+**Atualizar o sistema:** juntar a mudança no branch publicado (Pull Request aprovado e mesclado). A Railway monta e publica sozinha; durante a troca o CRM fica fora do ar por alguns segundos (o volume não pode estar em duas versões ao mesmo tempo). Se a nova versão não passar na verificação de saúde, a anterior continua no ar.
+
+**Erros:** os registros (logs) ficam na mesma tela de Deployments; os erros internos também ficam em `/data/logs/erros.log`.
+
+**Variáveis:** nenhuma é obrigatória. Opcional: `CHAVE_CREDENCIAIS` (ver "Sobre a chave das credenciais", Parte 2). Nunca coloque segredos no código.
+
+**Backup:** **pendente de definição.** Os dados estão só no volume da Railway. Backups automáticos de volume dependem do plano contratado; até isso ser decidido, não há cópia automática. Ver "Limites conhecidos".
+
+**Antes de passar o link para a equipe:** cada pessoa usa senha forte e **ativa a verificação em duas etapas** (tela Segurança). O link é público; quem protege os dados é o login do CRM (com limite de tentativas, 2FA e as demais proteções da Parte 2).
+
+**Privacidade (LGPD):** os dados ficam em servidores da Railway fora do Brasil. Avaliar com quem cuida da LGPD da Owlin (finalidade, contratos e transferência internacional) — este manual não garante conformidade.
+
+## Parte 4 — Alternativa: computador do escritório com link fixo (Cloudflare)
+
+*Não é o caminho em uso (a produção está na Railway, Parte 3). Fica registrado caso a Owlin prefira voltar a rodar num computador próprio.*
 
 Objetivo: a equipe abre **https://crm.owlin.com.br** de qualquer lugar, sem instalar nada. O CRM continua rodando no computador fixo do escritório (atalho "Iniciar CRM"); a Cloudflare, no plano gratuito, liga esse computador ao link sem abrir porta no roteador e só deixa passar os e-mails da equipe.
 
@@ -292,7 +321,7 @@ Para incluir ou tirar alguém: edite a lista de e-mails da policy **e** crie ou 
 
 ### Passo 4 — Testar
 
-Com o CRM ligado, a janela deve mostrar "Acesso externo: LIGADO". Abra https://crm.owlin.com.br num celular **fora** do Wi-Fi do escritório: deve pedir o código do e-mail e depois o login do CRM. Se aparecer um erro da Cloudflare (502/1033), o CRM está desligado ou o computador está sem internet.
+Com o CRM ligado no computador (atalho "Iniciar CRM"), a janela deve mostrar "Acesso externo: LIGADO". Abra https://crm.owlin.com.br num celular **fora** do Wi-Fi do escritório: deve pedir o código do e-mail e depois o login do CRM. Se aparecer um erro da Cloudflare (502/1033), o CRM está desligado ou o computador está sem internet.
 
 ### Passo 5 — Reforços no app antes de publicar
 
