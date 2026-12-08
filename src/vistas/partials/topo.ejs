@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= titulo %> — Owlin Digital</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<% if (usuario) { %>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="marca">Owlin <span>Digital</span></div>
+    <nav>
+      <a href="/" class="<%= (typeof ativo !== 'undefined' && ativo === 'painel') ? 'ativo' : '' %>">Painel</a>
+      <a href="/agenda" class="<%= (typeof ativo !== 'undefined' && ativo === 'agenda') ? 'ativo' : '' %>">Agenda do dia</a>
+      <a href="/clientes" class="<%= (typeof ativo !== 'undefined' && ativo === 'clientes') ? 'ativo' : '' %>">Clientes</a>
+      <a href="/health-score" class="<%= (typeof ativo !== 'undefined' && ativo === 'health') ? 'ativo' : '' %>">Health Score</a>
+      <a href="/financeiro" class="<%= (typeof ativo !== 'undefined' && ativo === 'financeiro') ? 'ativo' : '' %>">Financeiro</a>
+      <a href="/comercial" class="<%= (typeof ativo !== 'undefined' && ativo === 'comercial') ? 'ativo' : '' %>">Comercial</a>
+      <a href="/tarefas" class="<%= (typeof ativo !== 'undefined' && ativo === 'tarefas') ? 'ativo' : '' %>">Tarefas</a>
+      <a href="/reunioes" class="<%= (typeof ativo !== 'undefined' && ativo === 'reunioes') ? 'ativo' : '' %>">Reuniões</a>
+      <a href="/servicos" class="<%= (typeof ativo !== 'undefined' && ativo === 'servicos') ? 'ativo' : '' %>">Serviços</a>
+      <a href="/integracoes" class="<%= (typeof ativo !== 'undefined' && ativo === 'integracoes') ? 'ativo' : '' %>">Integrações</a>
+      <a href="/etiquetas" class="<%= (typeof ativo !== 'undefined' && ativo === 'etiquetas') ? 'ativo' : '' %>">Etiquetas</a>
+      <% if (usuario.nivel === 'admin') { %>
+        <a href="/usuarios" class="<%= (typeof ativo !== 'undefined' && ativo === 'usuarios') ? 'ativo' : '' %>">Usuários</a>
+        <a href="/logs" class="<%= (typeof ativo !== 'undefined' && ativo === 'logs') ? 'ativo' : '' %>">Logs</a>
+      <% } %>
+    </nav>
+    <div class="sessao">
+      <div class="sessao-nome"><%= usuario.nome %></div>
+      <div class="sessao-nivel"><%= NIVEIS[usuario.nivel] %></div>
+      <a href="/minha-seguranca">Segurança</a> · <a href="/logout">Sair</a>
+    </div>
+  </aside>
+  <main>
+    <% if (flash) { %><div class="flash"><%= flash %></div><% } %>
+<% } else { %>
+  <main class="solo">
+    <% if (flash) { %><div class="flash"><%= flash %></div><% } %>
+<% } %>

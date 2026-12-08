@@ -1,0 +1,68 @@
+<%- include('partials/topo') %>
+<% const g = conexao || {}; %>
+<header class="cabecalho">
+  <h1><%= nova ? 'Nova conexão' : 'Editar conexão' %></h1>
+</header>
+<% if (erro) { %><div class="alerta"><%= erro %></div><% } %>
+
+<form method="post" action="<%= nova ? '/integracoes' : '/integracoes/' + g.id %>" class="cartao formulario">
+  <div class="grade-form">
+    <label class="col-2">Cliente *
+      <% if (nova) { %>
+      <select name="cliente_id" required>
+        <option value="">Escolha…</option>
+        <% for (const c of clientes) { %>
+          <option value="<%= c.id %>" <%= String(g.cliente_id) === String(c.id) ? 'selected' : '' %>><%= c.nome %></option>
+        <% } %>
+      </select>
+      <% } else { %>
+        <input type="text" value="<%= (clientes.find(c => c.id === g.cliente_id) || {}).nome || '' %>" disabled>
+      <% } %>
+    </label>
+    <label>Provedor *
+      <% if (nova) { %>
+      <select name="provedor" required>
+        <% for (const [valor, rotulo] of Object.entries(PROVEDORES)) { %>
+          <option value="<%= valor %>" <%= g.provedor === valor ? 'selected' : '' %>><%= rotulo %></option>
+        <% } %>
+      </select>
+      <% } else { %>
+        <input type="text" value="<%= PROVEDORES[g.provedor] %>" disabled>
+      <% } %>
+    </label>
+    <label>Status
+      <select name="status">
+        <% for (const [valor, rotulo] of Object.entries(STATUS_INTEGRACAO)) { %>
+          <option value="<%= valor %>" <%= (g.status || 'nao_configurada') === valor ? 'selected' : '' %>><%= rotulo %></option>
+        <% } %>
+      </select>
+    </label>
+    <label class="col-4">Nome da conexão (opcional)
+      <input type="text" name="nome" value="<%= g.nome || '' %>" placeholder="Ex.: propriedade principal do site">
+    </label>
+    <label class="col-4">Credenciais (JSON)
+      <textarea name="credenciais" rows="6" placeholder='Ex.: {"client_email": "...", "private_key": "..."}'><%= g.credenciais || '' %></textarea>
+      <% if (!nova && typeof temCredenciais !== 'undefined' && temCredenciais) { %>
+        <span class="mini">Há credenciais salvas para esta conexão. Deixe o campo vazio para mantê-las; preencha para substituí-las.</span>
+      <% } %>
+    </label>
+    <label class="col-4">Configuração (JSON, opcional)
+      <textarea name="config" rows="3" placeholder='Ex.: {"property_id": "123456", "site_url": "https://cliente.com.br"}'><%= g.config || '' %></textarea>
+    </label>
+    <label class="col-4">Observações
+      <input type="text" name="observacoes" value="<%= g.observacoes || '' %>">
+    </label>
+  </div>
+  <div class="acoes">
+    <button type="submit" class="botao primario"><%= nova ? 'Criar conexão' : 'Salvar alterações' %></button>
+    <a class="botao" href="/integracoes">Cancelar</a>
+  </div>
+</form>
+
+<% if (!nova) { %>
+<form method="post" action="/integracoes/<%= g.id %>/excluir"
+      onsubmit="return confirm('Excluir esta conexão e as credenciais salvas?')">
+  <button type="submit" class="botao perigo">Excluir conexão</button>
+</form>
+<% } %>
+<%- include('partials/rodape') %>

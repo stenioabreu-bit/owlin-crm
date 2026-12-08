@@ -1,0 +1,50 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Clientes</h1>
+  <% if (usuario.nivel !== 'leitura') { %>
+    <a class="botao primario" href="/clientes/novo">Novo cliente</a>
+  <% } %>
+</header>
+
+<form method="get" action="/clientes" class="barra-filtros">
+  <input type="search" name="q" placeholder="Buscar por nome, razão social, site ou contato" value="<%= q %>">
+  <select name="status">
+    <option value="">Todos os status</option>
+    <% for (const [valor, rotulo] of Object.entries(STATUS_CLIENTE)) { %>
+      <option value="<%= valor %>" <%= status === valor ? 'selected' : '' %>><%= rotulo %></option>
+    <% } %>
+  </select>
+  <button type="submit" class="botao">Filtrar</button>
+</form>
+
+<section class="cartao">
+<% if (clientes.length === 0) { %>
+  <p class="vazio">Nenhum cliente encontrado.</p>
+<% } else { %>
+  <table>
+    <thead><tr><th>Cliente</th><th>Contato</th><th>Etiquetas</th><th>Contratos ativos</th><th>Status</th></tr></thead>
+    <tbody>
+    <% for (const c of clientes) { %>
+      <tr>
+        <td>
+          <a href="/clientes/<%= c.id %>"><strong><%= c.nome %></strong></a>
+          <% if (c.site) { %><div class="mini"><%= c.site %></div><% } %>
+        </td>
+        <td>
+          <%= c.contato_nome || '—' %>
+          <% if (c.telefone) { %><div class="mini"><%= c.telefone %></div><% } %>
+        </td>
+        <td>
+          <% for (const e of (etiquetasPorCliente[c.id] || [])) { %>
+            <span class="etiqueta" style="--cor: <%= e.cor %>"><%= e.nome %></span>
+          <% } %>
+        </td>
+        <td><%= c.contratos_ativos %></td>
+        <td><span class="badge status-<%= c.status %>"><%= STATUS_CLIENTE[c.status] %></span></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+<% } %>
+</section>
+<%- include('partials/rodape') %>

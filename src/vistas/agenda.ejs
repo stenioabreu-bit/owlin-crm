@@ -1,0 +1,151 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <h1>Agenda do dia</h1>
+</header>
+
+<div class="duas-colunas">
+<section class="cartao">
+  <h2>Reuniões de hoje</h2>
+  <% if (reunioesHoje.length === 0) { %>
+    <p class="vazio">Nenhuma reunião agendada para hoje.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Horário</th><th>Cliente</th><th>Tipo</th><th>Responsável</th></tr></thead>
+      <tbody>
+      <% for (const r of reunioesHoje) { %>
+        <tr>
+          <td><strong><%= r.horario || '—' %></strong></td>
+          <td><a href="/clientes/<%= r.cliente_id %>#reunioes"><%= r.cliente %></a><div class="mini"><%= r.titulo %></div></td>
+          <td><span class="badge"><%= TIPOS_REUNIAO[r.tipo] %></span></td>
+          <td><%= r.responsavel || '—' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <p class="mini"><a href="/reunioes">Ver todas as reuniões</a></p>
+</section>
+
+<section class="cartao">
+  <h2>Sem contato há 30+ dias</h2>
+  <% if (semContato.length === 0) { %>
+    <p class="vazio">Todos os clientes ativos tiveram contato nos últimos 30 dias.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Cliente</th><th>Último contato</th></tr></thead>
+      <tbody>
+      <% for (const c of semContato) { %>
+        <tr>
+          <td><a href="/clientes/<%= c.id %>#interacoes"><strong><%= c.nome %></strong></a></td>
+          <td><% if (c.ultimo_contato) { %><%= fmtData(c.ultimo_contato) %><% } else { %><span class="badge integ-erro">Nunca</span><% } %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+</div>
+
+<div class="duas-colunas">
+<section class="cartao">
+  <h2>Retornos para hoje ou atrasados</h2>
+  <% if (retornos.length === 0) { %>
+    <p class="vazio">Nenhum retorno pendente.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Cliente</th><th>Prometido para</th><th>Origem</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const r of retornos) { %>
+        <tr>
+          <td><a href="/clientes/<%= r.cliente_id %>#interacoes"><strong><%= r.cliente %></strong></a></td>
+          <td><%= fmtData(r.retorno_em) %><% if (r.retorno_em < new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)) { %> <span class="badge integ-erro">atrasado</span><% } %></td>
+          <td class="mini"><%= TIPOS_INTERACAO[r.tipo] || r.tipo %> de <%= fmtData(r.data) %><%= r.titulo ? ' — ' + r.titulo : '' %></td>
+          <% if (podeEditar) { %>
+          <td>
+            <form method="post" action="/retornos/<%= r.id %>/concluir">
+              <input type="hidden" name="voltar" value="/agenda">
+              <button type="submit" class="botao mini-botao">Concluído</button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <% if (retornosFuturos.length > 0) { %>
+    <h3>Próximos 7 dias</h3>
+    <p class="mini">
+      <% for (const r of retornosFuturos) { %>
+        <a href="/clientes/<%= r.cliente_id %>#interacoes"><%= r.cliente %></a> (<%= fmtData(r.retorno_em) %>)<br>
+      <% } %>
+    </p>
+  <% } %>
+</section>
+
+<section class="cartao">
+  <h2>Tentativas seguidas sem resposta</h2>
+  <% if (tentativas.length === 0) { %>
+    <p class="vazio">Nenhum cliente com 3 ou mais tentativas seguidas sem resposta.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Cliente</th><th>Tentativas</th></tr></thead>
+      <tbody>
+      <% for (const t of tentativas) { %>
+        <tr>
+          <td><a href="/clientes/<%= t.id %>#interacoes"><strong><%= t.nome %></strong></a></td>
+          <td>
+            <span class="badge <%= t.tentativas >= 5 ? 'integ-erro' : 'status-pausado' %>"><%= t.tentativas %>ª sem resposta</span>
+          </td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <p class="mini">A contagem zera quando um contato é registrado como "Contato realizado".</p>
+  <% } %>
+</section>
+</div>
+
+<div class="duas-colunas">
+<section class="cartao">
+  <h2>Briefings pendentes</h2>
+  <% if (briefings.length === 0) { %>
+    <p class="vazio">Nenhum briefing pendente de validação.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Cliente</th><th>Tipo</th><th>Status</th></tr></thead>
+      <tbody>
+      <% for (const b of briefings) { %>
+        <tr>
+          <td><a href="/clientes/<%= b.cliente_id %>#briefings"><strong><%= b.cliente %></strong></a></td>
+          <td><%= TIPOS_BRIEFING[b.tipo] || b.tipo %></td>
+          <td><span class="badge brief-<%= b.status %>"><%= STATUS_BRIEFING[b.status] %></span></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+
+<section class="cartao">
+  <h2>Contratos vencendo em até 30 dias</h2>
+  <% if (vencendo.length === 0) { %>
+    <p class="vazio">Nenhum contrato ativo vence nos próximos 30 dias.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Cliente</th><th>Serviço</th><th>Vence em</th></tr></thead>
+      <tbody>
+      <% for (const c of vencendo) { %>
+        <tr>
+          <td><a href="/clientes/<%= c.cliente_id %>#contratos"><%= c.cliente %></a></td>
+          <td><%= c.servico %></td>
+          <td><%= fmtData(c.fim) %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+</div>
+<%- include('partials/rodape') %>

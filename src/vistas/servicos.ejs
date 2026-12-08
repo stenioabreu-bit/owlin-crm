@@ -1,0 +1,71 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <h1>Catálogo de serviços</h1>
+</header>
+
+<% if (podeEditar) { %>
+<section class="cartao">
+  <h2>Novo serviço</h2>
+  <form method="post" action="/servicos" class="formulario">
+    <div class="grade-form">
+      <label>Nome *
+        <input type="text" name="nome" required placeholder="Ex.: Pacote SEO">
+      </label>
+      <label class="col-2">Descrição
+        <input type="text" name="descricao" placeholder="O que está incluído neste serviço">
+      </label>
+      <label>Preço padrão (R$)
+        <input type="text" name="preco_padrao" placeholder="0,00">
+      </label>
+    </div>
+    <button type="submit" class="botao primario">Cadastrar serviço</button>
+  </form>
+</section>
+<% } %>
+
+<section class="cartao">
+  <% if (servicos.length === 0) { %>
+    <p class="vazio">Nenhum serviço cadastrado ainda.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Serviço</th><th>Descrição</th><th>Preço padrão</th><th>Contratos ativos</th><th>Situação</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const s of servicos) { %>
+        <tr>
+          <% if (podeEditar) { %>
+          <form method="post" action="/servicos/<%= s.id %>">
+            <td><input type="text" name="nome" value="<%= s.nome %>" required></td>
+            <td><input type="text" name="descricao" value="<%= s.descricao || '' %>"></td>
+            <td><input type="text" name="preco_padrao" placeholder="0,00" value="<%= s.preco_padrao != null ? Number(s.preco_padrao).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '' %>"></td>
+            <td><%= s.contratos_ativos %></td>
+            <td>
+              <select name="ativo">
+                <option value="1" <%= s.ativo ? 'selected' : '' %>>Ativo</option>
+                <option value="0" <%= !s.ativo ? 'selected' : '' %>>Desativado</option>
+              </select>
+            </td>
+            <td class="acoes-linha">
+              <button type="submit" class="botao mini-botao">Salvar</button>
+          </form>
+              <% if (usuario.nivel === 'admin' && s.contratos_ativos === 0) { %>
+              <form method="post" action="/servicos/<%= s.id %>/excluir" class="inline"
+                    onsubmit="return confirm('Excluir o serviço <%= s.nome %>?')">
+                <button type="submit" class="botao perigo mini-botao">Excluir</button>
+              </form>
+              <% } %>
+            </td>
+          <% } else { %>
+            <td><strong><%= s.nome %></strong></td>
+            <td><%= s.descricao || '—' %></td>
+            <td><%= fmtMoeda(s.preco_padrao) %></td>
+            <td><%= s.contratos_ativos %></td>
+            <td><%= s.ativo ? 'Ativo' : 'Desativado' %></td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

@@ -1,0 +1,17 @@
+<%- include('partials/topo') %>
+<div class="cartao-solo">
+  <div class="marca grande">Owlin <span>Digital</span></div>
+  <p class="subtitulo">CRM Owlin Digital</p>
+  <% if (erro) { %><div class="alerta"><%= erro %></div><% } %>
+  <form method="post" action="/login">
+    <label>E-mail
+      <input type="email" name="email" required autofocus>
+    </label>
+    <label>Senha
+      <input type="password" name="senha" required>
+    </label>
+    <button type="submit" class="botao primario largo">Entrar</button>
+  </form>
+  <p class="rodape-login"><a href="/esqueci-senha">Esqueceu sua senha?</a></p>
+</div>
+<%- include('partials/rodape') %>

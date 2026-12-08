@@ -1,0 +1,862 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <div>
+    <h1><%= cliente.nome %></h1>
+    <div class="mini">
+      <span class="badge status-<%= cliente.status %>"><%= STATUS_CLIENTE[cliente.status] %></span>
+      <% if (cliente.site) { %> · <%= cliente.site %><% } %>
+      <% if (cliente.segmento) { %> · <%= cliente.segmento %><% } %>
+    </div>
+  </div>
+  <div>
+    <% if (podeEditar) { %><a class="botao" href="/clientes/<%= cliente.id %>/editar">Editar dados</a><% } %>
+    <a class="botao" href="/clientes">Voltar</a>
+  </div>
+</header>
+
+<nav class="nav-ficha">
+  <a href="#health">Health Score</a>
+  <a href="#contratos">Contratos</a>
+  <a href="#financeiro">Financeiro</a>
+  <a href="#renovacoes">Renovações</a>
+  <a href="#palavras">Palavras-chave</a>
+  <a href="#briefings">Briefings</a>
+  <a href="#reunioes">Reuniões</a>
+  <a href="#interacoes">Interações</a>
+  <a href="#pesquisas">Pesquisas</a>
+  <a href="#integracoes-cliente">Integrações</a>
+</nav>
+
+<div class="duas-colunas">
+  <section class="cartao">
+    <h2>Dados do cliente</h2>
+    <dl class="detalhes">
+      <dt>Razão social</dt><dd><%= cliente.razao_social || '—' %></dd>
+      <dt>CNPJ</dt><dd><%= cliente.cnpj || '—' %></dd>
+      <dt>Contato</dt><dd><%= cliente.contato_nome || '—' %></dd>
+      <dt>Telefone</dt><dd><%= cliente.telefone || '—' %></dd>
+      <dt>E-mail</dt><dd><%= cliente.email || '—' %></dd>
+      <dt>Cidade/UF</dt><dd><%= [cliente.cidade, cliente.estado].filter(Boolean).join(' / ') || '—' %></dd>
+      <dt>Início do contrato</dt><dd><%= fmtData(cliente.inicio_contrato) %></dd>
+      <dt>Publicação do site</dt><dd><%= fmtData(cliente.publicacao_site) %></dd>
+      <dt>Próxima renovação</dt><dd><%= fmtData(cliente.proxima_renovacao) %></dd>
+      <dt>Valor da parcela</dt><dd><%= fmtMoeda(cliente.valor_parcela) %></dd>
+      <dt>Dia de vencimento</dt><dd><%= cliente.dia_vencimento || '—' %></dd>
+      <dt>Vendedor</dt><dd><%= cliente.vendedor || '—' %></dd>
+      <dt>Cadastrado em</dt><dd><%= fmtData(cliente.criado_em) %></dd>
+    </dl>
+    <% if (cliente.observacoes) { %>
+      <h3>Observações</h3>
+      <p class="texto-preservado"><%= cliente.observacoes %></p>
+    <% } %>
+  </section>
+
+  <section class="cartao" id="etiquetas">
+    <h2>Etiquetas</h2>
+    <% if (etiquetas.length === 0) { %>
+      <p class="vazio">Nenhuma etiqueta criada. Crie em <a href="/etiquetas">Etiquetas</a>.</p>
+    <% } else if (podeEditar) { %>
+      <form method="post" action="/clientes/<%= cliente.id %>/etiquetas">
+        <div class="lista-etiquetas">
+        <% for (const e of etiquetas) { %>
+          <label class="opcao-etiqueta">
+            <input type="checkbox" name="etiquetas" value="<%= e.id %>" <%= marcadas.has(e.id) ? 'checked' : '' %>>
+            <span class="etiqueta" style="--cor: <%= e.cor %>"><%= e.nome %></span>
+          </label>
+        <% } %>
+        </div>
+        <button type="submit" class="botao">Salvar etiquetas</button>
+      </form>
+    <% } else { %>
+      <% for (const e of etiquetas) { if (marcadas.has(e.id)) { %>
+        <span class="etiqueta" style="--cor: <%= e.cor %>"><%= e.nome %></span>
+      <% } } %>
+    <% } %>
+
+    <h2 id="integracoes-cliente" class="com-margem">Integrações</h2>
+    <% if (integracoes.length === 0) { %>
+      <p class="vazio">Nenhuma conexão para este cliente.</p>
+    <% } else { %>
+      <table>
+        <thead><tr><th>Integração</th><th>Status</th></tr></thead>
+        <tbody>
+        <% for (const g of integracoes) { %>
+          <tr>
+            <td><%= PROVEDORES[g.provedor] %><%= g.nome ? ' — ' + g.nome : '' %></td>
+            <td><span class="badge integ-<%= g.status %>"><%= STATUS_INTEGRACAO[g.status] %></span></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+    <% } %>
+    <% if (usuario.nivel === 'admin') { %>
+      <a class="botao" href="/integracoes/nova?cliente=<%= cliente.id %>">Nova conexão</a>
+    <% } %>
+  </section>
+</div>
+
+<section class="cartao" id="health">
+  <h2>Health Score
+    <% if (health.score != null) { %>
+      <span class="badge hs-<%= health.status %>"><%= health.score %> · <%= HS_STATUS[health.status] %></span>
+    <% } else { %>
+      <span class="badge hs-sem_avaliacao">Sem avaliação</span>
+    <% } %>
+  </h2>
+  <% if (podeEditar) { %>
+  <form method="post" action="/clientes/<%= cliente.id %>/health" class="formulario">
+    <div class="grade-form">
+      <% for (const [campo, rotulo] of Object.entries(HS_ROTULOS)) { %>
+        <label><%= rotulo %>
+          <select name="<%= campo %>">
+            <option value="">—</option>
+            <% for (const [v, r] of Object.entries(HS_OPCOES[campo])) { %>
+              <option value="<%= v %>" <%= health.dados && health.dados[campo] === v ? 'selected' : '' %>><%= r %></option>
+            <% } %>
+          </select>
+        </label>
+      <% } %>
+    </div>
+    <button type="submit" class="botao">Salvar avaliação</button>
+    <span class="mini">Pesos: financeiro 15 · ticket 15 · resultado 25 · engajamento 15 · reclamação 30. Saudável 75+, atenção 60–74, risco abaixo de 60.</span>
+  </form>
+  <% } else { %>
+    <p class="mini">Avaliação: <%= health.dados ? Object.entries(HS_ROTULOS).map(([c, r]) => r + ': ' + (health.dados[c] ? HS_OPCOES[c][health.dados[c]] : '—')).join(' · ') : 'não preenchida' %></p>
+  <% } %>
+</section>
+
+<section class="cartao" id="contratos">
+  <h2>Contratos</h2>
+  <% if (contratos.length === 0) { %>
+    <p class="vazio">Nenhum contrato cadastrado.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Serviço</th><th>Início</th><th>Fim</th><th>Recorrência</th><th>Valor mensal</th><th>Status</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const co of contratos) { %>
+        <tr>
+          <td>
+            <strong><%= co.servico %></strong>
+            <% if (co.observacoes) { %><div class="mini"><%= co.observacoes %></div><% } %>
+          </td>
+          <td><%= fmtData(co.inicio) %></td>
+          <td><%= fmtData(co.fim) %></td>
+          <td><%= RECORRENCIAS[co.recorrencia] || co.recorrencia || '—' %></td>
+          <td><%= fmtMoeda(co.valor_mensal) %></td>
+          <td><span class="badge contrato-<%= co.status %>"><%= STATUS_CONTRATO[co.status] %></span></td>
+          <% if (podeEditar) { %>
+          <td class="acoes-linha">
+            <form method="post" action="/clientes/<%= cliente.id %>/contratos/<%= co.id %>/status">
+              <select name="status" onchange="this.form.submit()">
+                <% for (const [valor, rotulo] of Object.entries(STATUS_CONTRATO)) { %>
+                  <option value="<%= valor %>" <%= co.status === valor ? 'selected' : '' %>><%= rotulo %></option>
+                <% } %>
+              </select>
+            </form>
+            <% if (usuario.nivel === 'admin') { %>
+              <form method="post" action="/clientes/<%= cliente.id %>/contratos/<%= co.id %>/excluir"
+                    onsubmit="return confirm('Excluir este contrato?')">
+                <button type="submit" class="botao perigo mini-botao">Excluir</button>
+              </form>
+            <% } %>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+
+  <% if (podeEditar) { %>
+    <details class="bloco-novo">
+      <summary>Adicionar contrato</summary>
+      <% if (servicos.length === 0) { %>
+        <p class="vazio">Cadastre primeiro um serviço no <a href="/servicos">catálogo de serviços</a>.</p>
+      <% } else { %>
+      <form method="post" action="/clientes/<%= cliente.id %>/contratos" class="formulario">
+        <div class="grade-form">
+          <label>Serviço *
+            <select name="servico_id" id="contrato-servico" required>
+              <option value="">Escolha…</option>
+              <% for (const s of servicos) { %>
+                <option value="<%= s.id %>" data-preco="<%= s.preco_padrao != null ? Number(s.preco_padrao).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '' %>"><%= s.nome %></option>
+              <% } %>
+            </select>
+          </label>
+          <label>Início *
+            <input type="date" name="inicio" required>
+          </label>
+          <label>Fim (vigência)
+            <input type="date" name="fim">
+          </label>
+          <label>Recorrência
+            <select name="recorrencia">
+              <% for (const [valor, rotulo] of Object.entries(RECORRENCIAS)) { %>
+                <option value="<%= valor %>"><%= rotulo %></option>
+              <% } %>
+            </select>
+          </label>
+          <label>Valor mensal (R$)
+            <input type="text" name="valor_mensal" id="contrato-valor" placeholder="0,00">
+            <span class="mini" id="contrato-valor-dica"></span>
+          </label>
+          <label class="col-4">Observações
+            <input type="text" name="observacoes">
+          </label>
+        </div>
+        <button type="submit" class="botao primario">Cadastrar contrato</button>
+      </form>
+      <script>
+        // Sugere o preço padrão do serviço escolhido, sem sobrescrever valor já digitado.
+        (function () {
+          const servico = document.getElementById('contrato-servico');
+          const valor = document.getElementById('contrato-valor');
+          const dica = document.getElementById('contrato-valor-dica');
+          let sugerido = '';
+          servico.addEventListener('change', function () {
+            const preco = servico.selectedOptions[0] ? servico.selectedOptions[0].dataset.preco : '';
+            if (preco) {
+              dica.textContent = 'Preço padrão do serviço: R$ ' + preco + ' (sugestão, pode alterar)';
+              if (!valor.value || valor.value === sugerido) { valor.value = preco; sugerido = preco; }
+            } else {
+              dica.textContent = 'Este serviço não tem preço padrão cadastrado no catálogo.';
+              if (valor.value === sugerido) { valor.value = ''; sugerido = ''; }
+            }
+          });
+        })();
+      </script>
+      <% } %>
+    </details>
+  <% } %>
+</section>
+
+<section class="cartao" id="financeiro">
+  <h2>Financeiro</h2>
+  <%
+    const anexosContrato = anexos.filter(a => a.tipo === 'contrato');
+    const contratoManualSemAnexo = cliente.assinatura_tipo === 'manual' && anexosContrato.length === 0;
+    const contratosAtivos = contratos.filter(co => co.status === 'ativo');
+    const palavrasAprovadas = palavras.filter(p => p.status === 'aprovada').length;
+    const valorSeo = contratosAtivos.filter(co => /seo/i.test(co.servico)).reduce((s, co) => s + (co.valor_mensal || 0), 0);
+    const custoPalavra = valorSeo > 0 && palavrasAprovadas > 0 ? valorSeo / palavrasAprovadas : null;
+    const abertas = parcelas.filter(p => p.status === 'aberta');
+    const atrasadas = abertas.filter(p => p.vencimento < hoje);
+  %>
+  <% if (contratoManualSemAnexo) { %>
+    <div class="alerta">Contrato assinado à mão sem o documento anexado. Anexe o contrato digitalizado abaixo (tipo "Contrato"). Não impede o uso do sistema, mas é solicitado.</div>
+  <% } %>
+
+  <div class="duas-colunas">
+    <div>
+      <h3>Contrato assinado</h3>
+      <dl class="detalhes">
+        <dt>Assinatura</dt><dd><%= cliente.assinatura_tipo ? TIPOS_ASSINATURA[cliente.assinatura_tipo] : '—' %></dd>
+        <% if (cliente.assinatura_tipo === 'digital') { %>
+          <dt>Chave da assinatura</dt><dd><%= cliente.assinatura_chave || '— (informe a chave de verificação)' %></dd>
+        <% } %>
+        <dt>Onde está</dt><dd><%= cliente.contrato_local || '—' %></dd>
+        <dt>Vendedor</dt><dd><%= cliente.vendedor || '—' %></dd>
+        <dt>Fechado em</dt><dd><%= fmtData(cliente.inicio_contrato) %></dd>
+        <dt>Documento</dt>
+        <dd>
+          <% if (anexosContrato.length > 0) { %>
+            <% for (const a of anexosContrato) { %>
+              <a href="/anexos/<%= a.id %>/baixar"><%= a.nome_original %></a> (abrir para visualizar ou imprimir)<br>
+            <% } %>
+          <% } else { %>—<% } %>
+        </dd>
+      </dl>
+    </div>
+    <div>
+      <h3>Resumo do contratado</h3>
+      <dl class="detalhes">
+        <dt>Contratos ativos</dt>
+        <dd><%= contratosAtivos.length > 0 ? contratosAtivos.map(co => co.servico + (co.valor_mensal ? ' (' + fmtMoeda(co.valor_mensal) + ')' : '')).join(' · ') : '—' %></dd>
+        <dt>Palavras-chave</dt><dd><%= palavras.length %> cadastradas · <%= palavrasAprovadas %> aprovadas</dd>
+        <dt>Custo por palavra</dt>
+        <dd><%= custoPalavra ? fmtMoeda(custoPalavra) + ' (valor SEO ativo ÷ palavras aprovadas)' : '—' %></dd>
+        <dt>Renegociado?</dt>
+        <dd><%= adendos.some(a => a.tipo === 'renegociacao') ? 'Sim — ver adendos abaixo' : 'Não (nenhuma renegociação registrada)' %></dd>
+        <dt>Adendos / vendas extras</dt>
+        <dd><%= adendos.length > 0 ? adendos.length + ' registro(s) abaixo' : 'Nenhum' %></dd>
+        <dt>Parcelas</dt>
+        <dd><%= parcelas.filter(p => p.status === 'paga').length %> pagas · <%= abertas.length %> em aberto<%= atrasadas.length ? ' (' + atrasadas.length + ' atrasada(s))' : '' %> · <%= parcelas.filter(p => p.status === 'renegociada').length %> renegociadas · <%= parcelas.filter(p => p.status === 'abonada').length %> abonadas</dd>
+      </dl>
+    </div>
+  </div>
+
+  <h3 class="com-margem">Parcelas</h3>
+  <% if (parcelas.length === 0) { %>
+    <p class="vazio">Nenhuma parcela gerada.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Nº</th><th>Valor</th><th>Acréscimo</th><th>Vencimento</th><th>Status</th><th>Pagamento</th><th>Boleto / comprovante</th></tr></thead>
+      <tbody>
+      <% for (const p of parcelas) { %>
+        <% const anexosParcela = anexos.filter(a => a.parcela_id === p.id); %>
+        <tr>
+          <td><strong><%= p.numero || p.id %></strong><% if (p.descricao) { %><div class="mini"><%= p.descricao %></div><% } %></td>
+          <td><%= fmtMoeda(p.valor) %></td>
+          <td><%= p.acrescimo ? fmtMoeda(p.acrescimo) : '—' %></td>
+          <td>
+            <%= fmtData(p.vencimento) %>
+            <% if (p.status === 'aberta' && p.vencimento < hoje) { %><span class="badge integ-erro">atrasada</span><% } %>
+            <% if (p.vencimento_original) { %><div class="mini">original: <%= fmtData(p.vencimento_original) %></div><% } %>
+          </td>
+          <td>
+            <span class="badge parc-<%= p.status %>"><%= STATUS_PARCELA[p.status] %></span>
+            <% if (p.status === 'abonada' || p.abonado_em) { %>
+              <div class="mini">abono: <%= p.abonador || '—' %> em <%= fmtData(p.abonado_em) %><%= p.abono_motivo ? ' — ' + p.abono_motivo : '' %></div>
+            <% } %>
+          </td>
+          <td><%= p.status === 'paga' ? fmtMoeda(p.valor_pago) + ' em ' + fmtData(p.pago_em) : '—' %></td>
+          <td class="mini">
+            <% if (anexosParcela.length === 0) { %>—<% } else { %>
+              <% for (const a of anexosParcela) { %>
+                <a href="/anexos/<%= a.id %>/baixar"><%= TIPOS_ANEXO[a.tipo] %></a><br>
+              <% } %>
+            <% } %>
+          </td>
+        </tr>
+        <% if (podeEditar && p.status === 'aberta') { %>
+        <tr class="linha-acoes">
+          <td colspan="7">
+            <div class="acoes-parcela">
+              <form method="post" action="/parcelas/<%= p.id %>/pagar" class="inline">
+                <input type="date" name="pago_em" title="Data do pagamento">
+                <input type="text" name="valor_pago" placeholder="valor pago (R$)" size="12">
+                <button type="submit" class="botao mini-botao">Marcar paga</button>
+              </form>
+              <form method="post" action="/parcelas/<%= p.id %>/postergar" class="inline">
+                <input type="date" name="novo_vencimento" required title="Novo vencimento">
+                <button type="submit" class="botao mini-botao">Postergar (gera cobrança proporcional)</button>
+              </form>
+              <details class="inline">
+                <summary class="mini">Abonar<%= p.acrescimo ? ' / abonar só o acréscimo' : '' %></summary>
+                <form method="post" action="/parcelas/<%= p.id %>/abonar" class="inline">
+                  <% if (p.acrescimo) { %>
+                    <select name="alvo"><option value="parcela">Parcela inteira</option><option value="acrescimo">Só o acréscimo</option></select>
+                  <% } %>
+                  <input type="text" name="motivo" placeholder="motivo do abono" size="24">
+                  <input type="password" name="senha" placeholder="sua senha (obrigatória)" required size="18">
+                  <button type="submit" class="botao mini-botao">Confirmar abono</button>
+                </form>
+              </details>
+              <details class="inline">
+                <summary class="mini">Renegociar</summary>
+                <form method="post" action="/parcelas/<%= p.id %>/renegociar" class="inline">
+                  <input type="text" name="novo_valor" placeholder="novo valor (R$)" size="12">
+                  <input type="date" name="novo_vencimento" title="Novo vencimento">
+                  <input type="text" name="observacoes" placeholder="observações" size="24">
+                  <button type="submit" class="botao mini-botao">Renegociar</button>
+                </form>
+              </details>
+              <% if (usuario.nivel === 'admin') { %>
+              <form method="post" action="/parcelas/<%= p.id %>/excluir" class="inline" onsubmit="return confirm('Excluir esta parcela?')">
+                <button type="submit" class="botao mini-botao perigo">Excluir</button>
+              </form>
+              <% } %>
+            </div>
+          </td>
+        </tr>
+        <% } %>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="bloco-novo">
+    <summary>Gerar parcelas</summary>
+    <form method="post" action="/clientes/<%= cliente.id %>/parcelas" class="formulario">
+      <div class="grade-form">
+        <label>Valor de cada parcela (R$) *
+          <input type="text" name="valor" placeholder="0,00" required>
+        </label>
+        <label>Primeiro vencimento *
+          <input type="date" name="vencimento" required>
+        </label>
+        <label>Quantidade (1–36)
+          <input type="number" name="quantidade" min="1" max="36" value="1">
+        </label>
+        <label>Contrato (opcional)
+          <select name="contrato_id">
+            <option value="">—</option>
+            <% for (const co of contratos) { %>
+              <option value="<%= co.id %>"><%= co.servico %> (início <%= fmtData(co.inicio) %>)</option>
+            <% } %>
+          </select>
+        </label>
+        <label class="col-2">Descrição
+          <input type="text" name="descricao" placeholder="ex.: mensalidade SEO">
+        </label>
+      </div>
+      <button type="submit" class="botao primario">Gerar parcelas</button>
+      <span class="mini">As demais parcelas vencem no mesmo dia dos meses seguintes. Anexe o boleto emitido e o comprovante de cada pagamento.</span>
+    </form>
+  </details>
+  <% } %>
+
+  <h3 class="com-margem">Anexos (contratos, boletos, comprovantes)</h3>
+  <% if (anexos.length === 0) { %>
+    <p class="vazio">Nenhum anexo enviado.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Tipo</th><th>Arquivo</th><th>Parcela</th><th>Enviado por</th><th>Em</th><% if (usuario.nivel === 'admin') { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const a of anexos) { %>
+        <tr>
+          <td><span class="badge anexo-<%= a.tipo %>"><%= TIPOS_ANEXO[a.tipo] %></span></td>
+          <td><a href="/anexos/<%= a.id %>/baixar"><%= a.nome_original %></a></td>
+          <td><% const pa = parcelas.find(p => p.id === a.parcela_id); %><%= pa ? 'Parcela ' + (pa.numero || pa.id) : '—' %></td>
+          <td><%= a.enviador || '—' %></td>
+          <td><%= fmtData(a.criado_em) %></td>
+          <% if (usuario.nivel === 'admin') { %>
+          <td>
+            <form method="post" action="/anexos/<%= a.id %>/excluir" class="inline" onsubmit="return confirm('Excluir este anexo?')">
+              <button type="submit" class="botao mini-botao perigo">Excluir</button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="bloco-novo">
+    <summary>Enviar anexo</summary>
+    <form method="post" action="/clientes/<%= cliente.id %>/anexos" enctype="multipart/form-data" class="formulario">
+      <div class="grade-form">
+        <label>Tipo
+          <select name="tipo">
+            <% for (const [v, r] of Object.entries(TIPOS_ANEXO)) { %><option value="<%= v %>"><%= r %></option><% } %>
+          </select>
+        </label>
+        <label>Parcela (para boleto/comprovante)
+          <select name="parcela_id">
+            <option value="">—</option>
+            <% for (const p of parcelas) { %>
+              <option value="<%= p.id %>">Parcela <%= p.numero || p.id %> — venc. <%= fmtData(p.vencimento) %></option>
+            <% } %>
+          </select>
+        </label>
+        <label class="col-2">Arquivo * (PDF, imagem ou Word, até 15 MB)
+          <input type="file" name="arquivo" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx">
+        </label>
+      </div>
+      <button type="submit" class="botao primario">Enviar anexo</button>
+    </form>
+  </details>
+  <% } %>
+
+  <h3 class="com-margem">Adendos contratuais (renegociação, cross-sell, upsell)</h3>
+  <% if (adendos.length === 0) { %>
+    <p class="vazio">Nenhum adendo registrado.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Valor</th><th>Vendedor</th><th>Onde está</th><th>Por</th><% if (usuario.nivel === 'admin') { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const a of adendos) { %>
+        <tr>
+          <td><%= fmtData(a.data) %></td>
+          <td><span class="badge adendo-<%= a.tipo %>"><%= TIPOS_ADENDO[a.tipo] %></span></td>
+          <td><%= a.descricao %></td>
+          <td><%= fmtMoeda(a.valor) %></td>
+          <td><%= a.vendedor || '—' %></td>
+          <td class="mini"><%= a.onde_esta || '—' %></td>
+          <td class="mini"><%= a.registrador || '—' %></td>
+          <% if (usuario.nivel === 'admin') { %>
+          <td>
+            <form method="post" action="/clientes/<%= cliente.id %>/adendos/<%= a.id %>/excluir" class="inline" onsubmit="return confirm('Excluir este adendo?')">
+              <button type="submit" class="botao mini-botao perigo">Excluir</button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="bloco-novo">
+    <summary>Novo adendo</summary>
+    <form method="post" action="/clientes/<%= cliente.id %>/adendos" class="formulario">
+      <div class="grade-form">
+        <label>Tipo
+          <select name="tipo">
+            <% for (const [v, r] of Object.entries(TIPOS_ADENDO)) { %><option value="<%= v %>"><%= r %></option><% } %>
+          </select>
+        </label>
+        <label>Data *
+          <input type="date" name="data" required>
+        </label>
+        <label>Valor (R$)
+          <input type="text" name="valor" placeholder="0,00">
+        </label>
+        <label>Vendedor
+          <input type="text" name="vendedor">
+        </label>
+        <label class="col-2">Descrição *
+          <input type="text" name="descricao" required placeholder="o que foi vendido ou renegociado">
+        </label>
+        <label class="col-2">Onde está (rastreabilidade)
+          <input type="text" name="onde_esta" placeholder="plataforma, pasta ou link do documento assinado">
+        </label>
+      </div>
+      <button type="submit" class="botao primario">Registrar adendo</button>
+    </form>
+  </details>
+  <% } %>
+</section>
+
+<section class="cartao" id="renovacoes">
+  <h2>Renovações</h2>
+  <% if (renovacoes.length === 0) { %>
+    <p class="vazio">Nenhuma renovação registrada.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Data</th><th>Período</th><th>Valor anterior</th><th>Novo valor</th><th>Próxima renovação</th><th>Obs.</th></tr></thead>
+      <tbody>
+      <% for (const r of renovacoes) { %>
+        <tr>
+          <td><%= fmtData(r.data_renovacao) %></td>
+          <td><%= r.periodo_meses %> meses</td>
+          <td><%= fmtMoeda(r.valor_anterior) %></td>
+          <td><%= fmtMoeda(r.valor_novo) %></td>
+          <td><%= fmtData(r.proxima_renovacao) %></td>
+          <td class="mini"><%= r.observacoes || '—' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="bloco-novo">
+    <summary>Nova renovação</summary>
+    <form method="post" action="/clientes/<%= cliente.id %>/renovacoes" class="formulario">
+      <div class="grade-form">
+        <label>Data da renovação *
+          <input type="date" name="data_renovacao" required>
+        </label>
+        <label>Período do contrato
+          <select name="periodo_meses">
+            <option value="12">1 ano</option>
+            <option value="6">6 meses</option>
+            <option value="24">2 anos</option>
+          </select>
+        </label>
+        <label>Novo valor da parcela (R$)
+          <input type="text" name="valor_novo" placeholder="0,00">
+        </label>
+        <label>Observações
+          <input type="text" name="observacoes">
+        </label>
+      </div>
+      <button type="submit" class="botao primario">Salvar renovação</button>
+      <span class="mini">A próxima renovação é calculada pela data + período, e atualiza a ficha do cliente.</span>
+    </form>
+  </details>
+  <% } %>
+</section>
+
+<section class="cartao" id="palavras">
+  <h2>Palavras-chave contratadas
+    <span class="badge"><%= palavras.length %></span>
+    <% const aprovadas = palavras.filter(p => p.status === 'aprovada').length; %>
+    <% if (palavras.length > 0) { %>
+      <span class="badge status-ativo"><%= aprovadas %> aprovadas</span>
+      <% if (palavras.length - aprovadas > 0) { %><span class="badge status-pausado"><%= palavras.length - aprovadas %> para aprovação</span><% } %>
+    <% } %>
+  </h2>
+  <% if (palavras.length > 0) { %>
+    <table>
+      <thead><tr><th>Palavra</th><th>Tier</th><th>Status</th><th>Criada por</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const p of palavras) { %>
+        <tr>
+          <td><%= p.palavra %></td>
+          <td>
+            <% if (podeEditar) { %>
+            <form method="post" action="/clientes/<%= cliente.id %>/palavras/<%= p.id %>" class="inline">
+              <select name="tier" onchange="this.form.submit()">
+                <option value="">—</option>
+                <% for (const t of [1,2,3,4]) { %><option value="<%= t %>" <%= p.tier === t ? 'selected' : '' %>>T<%= t %></option><% } %>
+              </select>
+            </form>
+            <% } else { %><%= p.tier ? 'T' + p.tier : '—' %><% } %>
+          </td>
+          <td><span class="badge <%= p.status === 'aprovada' ? 'status-ativo' : 'status-pausado' %>"><%= p.status === 'aprovada' ? 'Aprovada' : 'Para aprovação' %></span></td>
+          <td class="mini"><%= p.criador || '—' %> · <%= fmtData(p.criado_em) %></td>
+          <% if (podeEditar) { %>
+          <td class="acoes-linha">
+            <% if (p.status !== 'aprovada') { %>
+            <form method="post" action="/clientes/<%= cliente.id %>/palavras/<%= p.id %>" class="inline">
+              <input type="hidden" name="acao" value="aprovar">
+              <button type="submit" class="botao mini-botao">Aprovar</button>
+            </form>
+            <% } %>
+            <form method="post" action="/clientes/<%= cliente.id %>/palavras/<%= p.id %>" class="inline"
+                  onsubmit="return confirm('Excluir esta palavra-chave?')">
+              <input type="hidden" name="acao" value="excluir">
+              <button type="submit" class="link-perigo">excluir</button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } else { %>
+    <p class="vazio">Nenhuma palavra-chave cadastrada.</p>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="bloco-novo">
+    <summary>Adicionar palavras-chave</summary>
+    <form method="post" action="/clientes/<%= cliente.id %>/palavras" class="formulario">
+      <label>Palavras (uma por linha)
+        <textarea name="palavras" rows="4" placeholder="Ex.:&#10;assessoria em licitações&#10;assessoria jurídica empresarial"></textarea>
+      </label>
+      <label>Tier (opcional, aplicado a todas)
+        <select name="tier">
+          <option value="">—</option>
+          <% for (const t of [1,2,3,4]) { %><option value="<%= t %>">T<%= t %></option><% } %>
+        </select>
+      </label>
+      <button type="submit" class="botao primario">Adicionar para aprovação</button>
+    </form>
+  </details>
+  <% } %>
+</section>
+
+<section class="cartao" id="briefings">
+  <h2>Briefings</h2>
+  <% if (briefings.length === 0) { %>
+    <p class="vazio">Nenhum briefing para este cliente.</p>
+  <% } else { %>
+    <% for (const b of briefings) { %>
+      <div class="achado-briefing">
+        <div class="item-meta">
+          <strong><%= TIPOS_BRIEFING[b.tipo] || b.tipo %></strong>
+          <span class="badge brief-<%= b.status %>"><%= STATUS_BRIEFING[b.status] %></span>
+          <% if (b.enviado_em) { %><span class="mini">enviado <%= fmtData(b.enviado_em) %></span><% } %>
+          <% if (b.preenchido_em) { %><span class="mini">· preenchido <%= fmtData(b.preenchido_em) %></span><% } %>
+          <% if (b.validado_em) { %><span class="mini">· validado <%= fmtData(b.validado_em) %></span><% } %>
+          <% if (podeEditar) { %>
+            <form method="post" action="/clientes/<%= cliente.id %>/briefings/<%= b.id %>/status" class="inline">
+              <select name="status" onchange="this.form.submit()">
+                <% for (const [valor, rotulo] of Object.entries(STATUS_BRIEFING)) { %>
+                  <option value="<%= valor %>" <%= b.status === valor ? 'selected' : '' %>><%= rotulo %></option>
+                <% } %>
+              </select>
+            </form>
+          <% } %>
+          <% if (usuario.nivel === 'admin') { %>
+            <form method="post" action="/clientes/<%= cliente.id %>/briefings/<%= b.id %>/excluir" class="inline"
+                  onsubmit="return confirm('Excluir este briefing?')">
+              <button type="submit" class="link-perigo">excluir</button>
+            </form>
+          <% } %>
+        </div>
+        <% if (podeEditar) { %>
+        <details>
+          <summary class="mini">Conteúdo e observações</summary>
+          <form method="post" action="/clientes/<%= cliente.id %>/briefings/<%= b.id %>/conteudo" class="formulario">
+            <label>Conteúdo do briefing (respostas do cliente)
+              <textarea name="conteudo" rows="5"><%= b.conteudo || '' %></textarea>
+            </label>
+            <label>Observações
+              <input type="text" name="observacoes" value="<%= b.observacoes || '' %>">
+            </label>
+            <button type="submit" class="botao mini-botao">Salvar briefing</button>
+          </form>
+        </details>
+        <% } else if (b.conteudo) { %>
+          <p class="texto-preservado mini"><%= b.conteudo %></p>
+        <% } %>
+      </div>
+    <% } %>
+  <% } %>
+  <% if (podeEditar) { %>
+    <form method="post" action="/clientes/<%= cliente.id %>/briefings" class="formulario linha-form">
+      <label>Novo briefing
+        <select name="tipo">
+          <% for (const [valor, rotulo] of Object.entries(TIPOS_BRIEFING)) { %>
+            <option value="<%= valor %>"><%= rotulo %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Observações
+        <input type="text" name="observacoes">
+      </label>
+      <button type="submit" class="botao">Criar briefing</button>
+    </form>
+  <% } %>
+</section>
+
+<section class="cartao" id="interacoes">
+  <h2>Interações e entrevistas
+    <% if (tentativas >= 3) { %>
+      <span class="badge <%= tentativas >= 5 ? 'integ-erro' : 'status-pausado' %>"><%= tentativas %>ª tentativa seguida sem resposta</span>
+    <% } %>
+  </h2>
+
+  <% if (podeEditar) { %>
+    <details class="bloco-novo" open>
+      <summary>Registrar interação</summary>
+      <form method="post" action="/clientes/<%= cliente.id %>/interacoes" class="formulario">
+        <div class="grade-form">
+          <label>Data *
+            <input type="date" name="data" value="<%= new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,10) %>" required>
+          </label>
+          <label>Tipo *
+            <select name="tipo" required>
+              <% for (const [valor, rotulo] of Object.entries(TIPOS_INTERACAO)) { %>
+                <option value="<%= valor %>"><%= rotulo %></option>
+              <% } %>
+            </select>
+          </label>
+          <label>Resultado *
+            <select name="resultado">
+              <% for (const [valor, rotulo] of Object.entries(RESULTADOS_INTERACAO)) { %>
+                <option value="<%= valor %>"><%= rotulo %></option>
+              <% } %>
+            </select>
+          </label>
+          <label>Retorno prometido em
+            <input type="date" name="retorno_em">
+          </label>
+          <label class="col-2">Título
+            <input type="text" name="titulo" placeholder="Assunto resumido">
+          </label>
+          <label class="col-4">Conteúdo *
+            <textarea name="conteudo" rows="4" required placeholder="O que foi tratado, combinado ou respondido"></textarea>
+          </label>
+        </div>
+        <button type="submit" class="botao primario">Registrar</button>
+      </form>
+    </details>
+  <% } %>
+
+  <% if (interacoes.length === 0) { %>
+    <p class="vazio">Nenhuma interação registrada para este cliente.</p>
+  <% } else { %>
+    <div class="linha-tempo">
+    <% for (const i of interacoes) { %>
+      <article class="item-interacao">
+        <div class="item-meta">
+          <span class="badge"><%= TIPOS_INTERACAO[i.tipo] || i.tipo %></span>
+          <strong><%= fmtData(i.data) %></strong>
+          <% if (i.titulo) { %> — <%= i.titulo %><% } %>
+          <% if (i.resultado === 'sem_resposta') { %><span class="badge status-pausado">Sem resposta</span><% } %>
+          <% if (i.retorno_em) { %>
+            <% if (i.retorno_concluido) { %>
+              <span class="badge status-ativo">Retorno concluído</span>
+            <% } else { %>
+              <span class="badge brief-enviado">Retorno: <%= fmtData(i.retorno_em) %></span>
+              <% if (podeEditar) { %>
+                <form method="post" action="/retornos/<%= i.id %>/concluir" class="inline">
+                  <input type="hidden" name="voltar" value="/clientes/<%= cliente.id %>#interacoes">
+                  <button type="submit" class="botao mini-botao">Concluir retorno</button>
+                </form>
+              <% } %>
+            <% } %>
+          <% } %>
+          <span class="mini"><%= i.usuario ? 'por ' + i.usuario : '' %></span>
+          <% if (usuario.nivel === 'admin') { %>
+            <form method="post" action="/clientes/<%= cliente.id %>/interacoes/<%= i.id %>/excluir" class="inline"
+                  onsubmit="return confirm('Excluir esta interação?')">
+              <button type="submit" class="link-perigo">excluir</button>
+            </form>
+          <% } %>
+        </div>
+        <p class="texto-preservado"><%= i.conteudo %></p>
+      </article>
+    <% } %>
+    </div>
+  <% } %>
+</section>
+
+<div class="duas-colunas">
+<section class="cartao" id="reunioes">
+  <h2>Reuniões</h2>
+  <% if (reunioes.length === 0) { %>
+    <p class="vazio">Nenhuma reunião. Agende na tela <a href="/reunioes">Reuniões</a>.</p>
+  <% } else { %>
+    <table>
+      <tbody>
+      <% for (const r of reunioes) { %>
+        <tr>
+          <td><%= fmtData(r.data) %><%= r.horario ? ' ' + r.horario : '' %></td>
+          <td><%= TIPOS_REUNIAO[r.tipo] %><div class="mini"><%= r.titulo %><%= r.resumo ? ' — ' + r.resumo : '' %></div></td>
+          <td><span class="badge <%= r.status === 'realizado' ? 'status-ativo' : r.status === 'cancelado' ? 'status-encerrado' : 'brief-enviado' %>"><%= STATUS_REUNIAO[r.status] %></span></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+
+<section class="cartao" id="pesquisas">
+  <h2>Pesquisas de satisfação</h2>
+  <% if (pesquisas.length === 0) { %>
+    <p class="vazio">Nenhuma pesquisa registrada.</p>
+  <% } else { %>
+    <% for (const p of pesquisas) { %>
+      <article class="cartao-kanban">
+        <div class="item-meta">
+          <strong><%= fmtData(p.data) %></strong>
+          <span class="badge <%= p.nps >= 9 ? 'status-ativo' : p.nps >= 7 ? 'status-pausado' : 'integ-erro' %>">NPS <%= p.nps %> · <%= classificarNps(p.nps) %></span>
+        </div>
+        <p class="mini">
+          Produto: <%= p.csat_produto ?? '—' %>/5 · Implementação: <%= p.csat_implementacao ?? '—' %>/5 ·
+          Financeiro: <%= p.csat_financeiro ?? '—' %>/5 · CS: <%= p.csat_cs ?? '—' %>/5
+        </p>
+        <% if (p.observacoes) { %><p class="mini texto-preservado"><%= p.observacoes %></p><% } %>
+      </article>
+    <% } %>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="bloco-novo">
+    <summary>Registrar pesquisa</summary>
+    <form method="post" action="/clientes/<%= cliente.id %>/pesquisas" class="formulario">
+      <div class="grade-form">
+        <label>Data *
+          <input type="date" name="data" required>
+        </label>
+        <label>NPS (0–10) *
+          <select name="nps" required>
+            <option value="">—</option>
+            <% for (let i = 0; i <= 10; i++) { %><option value="<%= i %>"><%= i %></option><% } %>
+          </select>
+        </label>
+        <% for (const [campo, rotulo] of [['csat_produto','Produto'],['csat_implementacao','Implementação'],['csat_financeiro','Financeiro'],['csat_cs','CS']]) { %>
+        <label><%= rotulo %> (1–5)
+          <select name="<%= campo %>">
+            <option value="">—</option>
+            <% for (let i = 1; i <= 5; i++) { %><option value="<%= i %>"><%= i %></option><% } %>
+          </select>
+        </label>
+        <% } %>
+        <label class="col-4">Observações
+          <input type="text" name="observacoes" placeholder="Comentários do cliente, pontos de atenção">
+        </label>
+      </div>
+      <button type="submit" class="botao primario">Registrar pesquisa</button>
+    </form>
+  </details>
+  <% } %>
+</section>
+</div>
+
+<% if (usuario.nivel === 'admin') { %>
+<section class="cartao zona-perigo">
+  <h2>Excluir cliente</h2>
+  <p class="mini">Apaga o cliente e todos os seus contratos, interações e integrações. Não pode ser desfeito.</p>
+  <form method="post" action="/clientes/<%= cliente.id %>/excluir"
+        onsubmit="return confirm('Excluir o cliente <%= cliente.nome %> e todo o seu histórico? Esta ação não pode ser desfeita.')">
+    <button type="submit" class="botao perigo">Excluir cliente</button>
+  </form>
+</section>
+<% } %>
+<%- include('partials/rodape') %>

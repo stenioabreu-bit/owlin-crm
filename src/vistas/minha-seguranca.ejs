@@ -1,0 +1,43 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Segurança da conta</h1>
+</header>
+
+<section class="cartao">
+  <h2>Verificação em duas etapas
+    <% if (conta.totp_ativo) { %><span class="badge status-ativo">Ativa</span><% } else { %><span class="badge status-pausado">Desativada</span><% } %>
+  </h2>
+  <% if (conta.totp_ativo) { %>
+    <p>No login, além da senha, o sistema pede o código de 6 dígitos do seu aplicativo autenticador.</p>
+    <details class="bloco-novo">
+      <summary>Desativar (exige a sua senha)</summary>
+      <form method="post" action="/minha-seguranca/desativar" class="formulario">
+        <label>Sua senha
+          <input type="password" name="senha" required>
+        </label>
+        <button type="submit" class="botao perigo">Desativar verificação em duas etapas</button>
+        <span class="mini">Se trocar de celular, desative aqui antes (ou peça a um administrador para redefinir na tela Usuários) e ative de novo no aparelho novo.</span>
+      </form>
+    </details>
+  <% } else { %>
+    <p>Proteja sua conta: além da senha, o login passa a pedir um código de 6 dígitos gerado no seu celular.</p>
+    <ol class="mini">
+      <li>Instale um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator ou similar).</li>
+      <li>No aplicativo, adicione uma conta e <strong>escaneie o QR code abaixo</strong> (ou digite a chave manualmente).</li>
+      <li>Digite o código de 6 dígitos que o aplicativo mostrar e confirme.</li>
+    </ol>
+    <div class="duas-colunas">
+      <div>
+        <img src="<%= qr %>" alt="QR code da verificação em duas etapas" width="220" height="220">
+        <p class="mini">Chave manual: <code><%= segredo %></code></p>
+      </div>
+      <form method="post" action="/minha-seguranca/ativar" class="formulario">
+        <label>Código do aplicativo
+          <input type="text" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="000000">
+        </label>
+        <button type="submit" class="botao primario">Ativar verificação em duas etapas</button>
+      </form>
+    </div>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

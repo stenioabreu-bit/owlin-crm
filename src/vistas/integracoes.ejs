@@ -1,0 +1,62 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Integrações</h1>
+  <% if (usuario.nivel === 'admin') { %>
+    <a class="botao primario" href="/integracoes/nova">Nova conexão</a>
+  <% } %>
+</header>
+
+<p class="mini">Conexões de APIs externas por cliente. Nesta versão o sistema organiza as conexões e guarda as credenciais;
+a coleta automática de dados de cada API será ligada nas próximas versões.</p>
+
+<section class="cartao">
+  <% if (clientes.length === 0) { %>
+    <p class="vazio">Cadastre clientes para configurar integrações.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Search Console</th>
+          <th>GA4</th>
+          <th>Tag Manager</th>
+          <th>Outras</th>
+        </tr>
+      </thead>
+      <tbody>
+      <% for (const c of clientes) { const m = mapa[c.id] || {}; %>
+        <tr>
+          <td><a href="/clientes/<%= c.id %>"><%= c.nome %></a></td>
+          <% for (const p of ['gsc', 'ga4', 'gtm']) { const g = m[p]; %>
+            <td>
+              <% if (g) { %>
+                <% if (usuario.nivel === 'admin') { %>
+                  <a href="/integracoes/<%= g.id %>/editar" class="badge integ-<%= g.status %>"><%= STATUS_INTEGRACAO[g.status] %></a>
+                <% } else { %>
+                  <span class="badge integ-<%= g.status %>"><%= STATUS_INTEGRACAO[g.status] %></span>
+                <% } %>
+              <% } else if (usuario.nivel === 'admin') { %>
+                <a class="mini" href="/integracoes/nova?cliente=<%= c.id %>&provedor=<%= p %>">configurar</a>
+              <% } else { %>
+                <span class="mini">—</span>
+              <% } %>
+            </td>
+          <% } %>
+          <td>
+            <% const outras = Object.values(m).filter(g => g.provedor === 'outro'); %>
+            <% for (const g of outras) { %>
+              <% if (usuario.nivel === 'admin') { %>
+                <a href="/integracoes/<%= g.id %>/editar" class="badge integ-<%= g.status %>"><%= g.nome || 'Outra' %></a>
+              <% } else { %>
+                <span class="badge integ-<%= g.status %>"><%= g.nome || 'Outra' %></span>
+              <% } %>
+            <% } %>
+            <% if (outras.length === 0) { %><span class="mini">—</span><% } %>
+          </td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

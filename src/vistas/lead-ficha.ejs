@@ -1,0 +1,138 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <div>
+    <h1><%= lead.empresa || lead.nome || 'Lead' %></h1>
+    <div class="mini">
+      <span class="badge lead-<%= lead.status %>"><%= STATUS_LEAD[lead.status] %></span>
+      <% if (lead.origem) { %> · origem: <%= lead.origem %><% } %>
+      <% if (lead.segmento) { %> · <%= lead.segmento %><% } %>
+      <% if (lead.responsavel) { %> · responsável: <%= lead.responsavel %><% } %>
+    </div>
+  </div>
+  <div><a class="botao" href="/comercial">Voltar</a></div>
+</header>
+
+<% if (podeEditar) { %>
+<section class="cartao">
+  <h2>Status do funil</h2>
+  <div class="acoes-parcela">
+    <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
+      <form method="post" action="/comercial/<%= lead.id %>/status" class="inline">
+        <input type="hidden" name="status" value="<%= v %>">
+        <button type="submit" class="botao mini-botao <%= lead.status === v ? 'primario' : '' %>"><%= r %></button>
+      </form>
+    <% } %>
+    <% if (!lead.cliente_id) { %>
+      <form method="post" action="/comercial/<%= lead.id %>/converter" class="inline" onsubmit="return confirm('Converter este lead em cliente?')">
+        <button type="submit" class="botao">Virar cliente</button>
+      </form>
+    <% } else { %>
+      <a class="botao" href="/clientes/<%= lead.cliente_id %>">Ver cliente</a>
+    <% } %>
+  </div>
+</section>
+<% } %>
+
+<section class="cartao" id="validacao">
+  <h2>Validação do site e produtos para ofertar</h2>
+  <% if (podeEditar) { %>
+    <form method="post" action="/comercial/<%= lead.id %>/validar" class="inline">
+      <button type="submit" class="botao primario" <%= lead.site ? '' : '' %>>Validar site agora</button>
+      <span class="mini"><%= lead.site ? 'Varredura automática de ' + lead.site + ' (feita deste servidor; pode levar alguns segundos).' : 'Lead sem site: a validação registra isso e sugere os produtos de entrada.' %></span>
+    </form>
+  <% } %>
+  <% if (!validacao) { %>
+    <p class="vazio">Ainda não validado.</p>
+  <% } else { %>
+    <p class="mini">Validado em <%= fmtData(lead.validado_em) %>.<%= validacao.erro ? ' ' + validacao.erro : '' %></p>
+    <div class="duas-colunas">
+      <div>
+        <h3>Checagens</h3>
+        <% const chaves = Object.keys(validacao.checks || {}); %>
+        <% if (chaves.length === 0) { %>
+          <p class="vazio">Nenhuma checagem executada.</p>
+        <% } else { %>
+          <table>
+            <tbody>
+            <% for (const k of chaves) { const c = validacao.checks[k]; %>
+              <tr>
+                <td><%= ROTULOS_CHECKS[k] || k %></td>
+                <td><span class="badge <%= c.ok === true ? 'status-ativo' : c.ok === false ? 'integ-erro' : 'status-pausado' %>"><%= c.ok === true ? 'OK' : c.ok === false ? 'Falhou' : 'Não verificado' %></span></td>
+                <td class="mini"><%= c.detalhe %></td>
+              </tr>
+            <% } %>
+            </tbody>
+          </table>
+        <% } %>
+      </div>
+      <div>
+        <h3>Ofertar</h3>
+        <% if (produtos.length === 0) { %>
+          <p class="vazio">Nenhuma sugestão gerada.</p>
+        <% } else { %>
+          <table>
+            <tbody>
+            <% for (const p of produtos) { %>
+              <tr><td><strong><%= p.produto %></strong></td><td class="mini"><%= p.motivo %></td></tr>
+            <% } %>
+            </tbody>
+          </table>
+          <p class="mini">Sugestões geradas pelas regras do sistema a partir das checagens — direcionamento para a ligação, não um diagnóstico fechado.</p>
+        <% } %>
+      </div>
+    </div>
+  <% } %>
+</section>
+
+<section class="cartao">
+  <h2>Dados do lead</h2>
+  <% if (podeEditar) { %>
+  <form method="post" action="/comercial/<%= lead.id %>" class="formulario">
+    <div class="grade-form">
+      <label>Nome do lead<input type="text" name="nome" value="<%= lead.nome || '' %>"></label>
+      <label>Empresa<input type="text" name="empresa" value="<%= lead.empresa || '' %>"></label>
+      <label>Telefone / WhatsApp<input type="text" name="telefone" value="<%= lead.telefone || '' %>"></label>
+      <label>E-mail<input type="email" name="email" value="<%= lead.email || '' %>"></label>
+      <label class="col-2">Site<input type="text" name="site" value="<%= lead.site || '' %>" placeholder="https://"></label>
+      <label>Instagram<input type="text" name="instagram" value="<%= lead.instagram || '' %>"></label>
+      <label>Facebook<input type="text" name="facebook" value="<%= lead.facebook || '' %>"></label>
+      <label>LinkedIn<input type="text" name="linkedin" value="<%= lead.linkedin || '' %>"></label>
+      <label>YouTube<input type="text" name="youtube" value="<%= lead.youtube || '' %>"></label>
+      <label>TikTok<input type="text" name="tiktok" value="<%= lead.tiktok || '' %>"></label>
+      <label>Google Business<input type="text" name="google_business" value="<%= lead.google_business || '' %>"></label>
+      <label class="col-2">Outra rede social<input type="text" name="rede_outra" value="<%= lead.rede_outra || '' %>"></label>
+      <label>Origem do lead<input type="text" name="origem" value="<%= lead.origem || '' %>"></label>
+      <label>Segmento<input type="text" name="segmento" value="<%= lead.segmento || '' %>"></label>
+      <label>Cidade<input type="text" name="cidade" value="<%= lead.cidade || '' %>"></label>
+      <label>UF<input type="text" name="estado" value="<%= lead.estado || '' %>" maxlength="2"></label>
+      <label>Responsável
+        <select name="responsavel_id">
+          <option value="">—</option>
+          <% for (const u of usuarios) { %>
+            <option value="<%= u.id %>" <%= lead.responsavel_id === u.id ? 'selected' : '' %>><%= u.nome %></option>
+          <% } %>
+        </select>
+      </label>
+      <label class="col-4">Observações<textarea name="observacoes" rows="3"><%= lead.observacoes || '' %></textarea></label>
+    </div>
+    <button type="submit" class="botao primario">Salvar lead</button>
+  </form>
+  <% } else { %>
+    <dl class="detalhes">
+      <% for (const [campo, rotulo] of Object.entries(CAMPOS_LEAD)) { %>
+        <dt><%= rotulo %></dt><dd><%= lead[campo] || '—' %></dd>
+      <% } %>
+    </dl>
+  <% } %>
+</section>
+
+<% if (usuario.nivel === 'admin') { %>
+<section class="cartao zona-perigo">
+  <h2>Excluir lead</h2>
+  <form method="post" action="/comercial/<%= lead.id %>/excluir" onsubmit="return confirm('Excluir este lead? Não pode ser desfeito.')">
+    <button type="submit" class="botao perigo">Excluir lead</button>
+  </form>
+</section>
+<% } %>
+<%- include('partials/rodape') %>

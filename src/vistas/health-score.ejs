@@ -1,0 +1,38 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Health Score</h1>
+</header>
+
+<div class="grade-resumo">
+  <div class="cartao-resumo"><div class="numero" style="color: var(--ok)"><%= resumo.saudavel %></div><div class="rotulo">Saudável (score 75+)</div></div>
+  <div class="cartao-resumo"><div class="numero" style="color: var(--aviso)"><%= resumo.atencao %></div><div class="rotulo">Atenção (60–74)</div></div>
+  <div class="cartao-resumo"><div class="numero" style="color: var(--perigo)"><%= resumo.risco %></div><div class="rotulo">Risco (abaixo de 60)</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= resumo.media != null ? resumo.media : '—' %></div><div class="rotulo">Média da carteira · <%= resumo.sem %> sem avaliação</div></div>
+</div>
+
+<form method="get" action="/health-score" class="barra-filtros">
+  <input type="search" name="q" placeholder="Buscar cliente" value="<%= q %>">
+  <button type="submit" class="botao">Filtrar</button>
+</form>
+
+<section class="cartao">
+  <table>
+    <thead><tr><th>Cliente</th><th>Financeiro</th><th>Ticket</th><th>Resultado</th><th>Engajamento</th><th>Reclamação</th><th>Score</th><th>Status</th></tr></thead>
+    <tbody>
+    <% for (const l of linhas) { %>
+      <tr>
+        <td><a href="/clientes/<%= l.id %>#health"><strong><%= l.nome %></strong></a><% if (l.site) { %><div class="mini"><%= l.site %></div><% } %></td>
+        <td><%= l.financeiro ? HS_OPCOES.financeiro[l.financeiro] : '—' %></td>
+        <td><%= l.ticket ? HS_OPCOES.ticket[l.ticket] : '—' %></td>
+        <td><%= l.resultado ? HS_OPCOES.resultado[l.resultado] : '—' %></td>
+        <td><%= l.engajamento ? HS_OPCOES.engajamento[l.engajamento] : '—' %></td>
+        <td><%= l.reclamacao ? HS_OPCOES.reclamacao[l.reclamacao] : '—' %></td>
+        <td><strong><%= l.score != null ? l.score : '—' %></strong></td>
+        <td><span class="badge hs-<%= l.status %>"><%= HS_STATUS[l.status] %></span></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <p class="mini">O score é avaliado na ficha de cada cliente (seção Health Score). Pesos: financeiro 15, ticket 15, resultado 25, engajamento 15, reclamação 30.</p>
+</section>
+<%- include('partials/rodape') %>

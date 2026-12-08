@@ -1,0 +1,18 @@
+﻿# CRM Owlin Digital
+
+CRM da Owlin Digital: clientes, catálogo de serviços, contratos com vigência, interações e entrevistas, etiquetas, Health Score, tarefas, reuniões, pesquisas NPS/CSAT, renovações, palavras-chave, Financeiro (parcelas, abonos, anexos) e Comercial (leads com validação automática de site).
+
+App web: Node.js + Express + SQLite, multiusuário com login e níveis de permissão (Administrador, Equipe, Leitura).
+
+## Rodar
+
+```
+npm install   (só na primeira vez)
+npm start
+```
+
+Abra http://localhost:3000. No primeiro acesso o sistema pede a criação do administrador.
+
+## Documentação
+
+- [Manual](docs/manual.md) — documento único: uso, manutenção (banco, backup, segurança, migração Docker + PostgreSQL) e publicação na internet via Cloudflare Tunnel.

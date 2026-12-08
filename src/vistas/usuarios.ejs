@@ -1,0 +1,79 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Usuários</h1>
+</header>
+
+<% if (linkRedefinicao) { %>
+<div class="caixa-link">
+  <strong>Link de redefinição para <%= linkRedefinicao.nome %></strong> (válido por 1 hora — copie e envie para a pessoa):<br>
+  <code><%= linkRedefinicao.url %></code>
+</div>
+<% } %>
+
+<section class="cartao">
+  <h2>Novo usuário</h2>
+  <form method="post" action="/usuarios" class="formulario">
+    <div class="grade-form">
+      <label>Nome *
+        <input type="text" name="nome" required>
+      </label>
+      <label>E-mail *
+        <input type="email" name="email" required>
+      </label>
+      <label>Senha inicial * (mín. 8)
+        <input type="password" name="senha" minlength="8" required>
+      </label>
+      <label>Nível *
+        <select name="nivel" required>
+          <% for (const [valor, rotulo] of Object.entries(NIVEIS)) { %>
+            <option value="<%= valor %>" <%= valor === 'equipe' ? 'selected' : '' %>><%= rotulo %></option>
+          <% } %>
+        </select>
+      </label>
+    </div>
+    <button type="submit" class="botao primario">Criar usuário</button>
+  </form>
+  <p class="mini">Níveis: Administrador gerencia tudo, inclusive usuários e integrações. Equipe faz cadastros e registra interações. Leitura só consulta.</p>
+</section>
+
+<section class="cartao">
+  <table>
+    <thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Situação</th><th>Nova senha</th><th></th></tr></thead>
+    <tbody>
+    <% for (const u of usuarios) { %>
+      <tr>
+        <form method="post" action="/usuarios/<%= u.id %>">
+          <td><strong><%= u.nome %></strong><% if (u.id === usuario.id) { %> <span class="mini">(você)</span><% } %></td>
+          <td><%= u.email %></td>
+          <td>
+            <select name="nivel">
+              <% for (const [valor, rotulo] of Object.entries(NIVEIS)) { %>
+                <option value="<%= valor %>" <%= u.nivel === valor ? 'selected' : '' %>><%= rotulo %></option>
+              <% } %>
+            </select>
+          </td>
+          <td>
+            <select name="ativo">
+              <option value="1" <%= u.ativo ? 'selected' : '' %>>Ativo</option>
+              <option value="0" <%= !u.ativo ? 'selected' : '' %>>Desativado</option>
+            </select>
+          </td>
+          <td><input type="password" name="nova_senha" placeholder="(manter atual)"></td>
+          <td class="acoes-linha">
+            <button type="submit" class="botao mini-botao">Salvar</button>
+        </form>
+            <form method="post" action="/usuarios/<%= u.id %>/redefinicao" class="inline">
+              <button type="submit" class="botao mini-botao">Link de redefinição</button>
+            </form>
+            <% if (u.totp_ativo) { %>
+            <form method="post" action="/usuarios/<%= u.id %>/redefinir-2fa" class="inline" onsubmit="return confirm('Desativar a verificação em duas etapas deste usuário? Use quando a pessoa perdeu o celular.')">
+              <button type="submit" class="botao mini-botao">Redefinir 2FA</button>
+            </form>
+            <% } %>
+          </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+<%- include('partials/rodape') %>

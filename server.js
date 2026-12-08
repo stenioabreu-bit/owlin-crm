@@ -1,0 +1,130 @@
+const path = require('path');
+const express = require('express');
+const session = require('express-session');
+
+const fs = require('fs');
+const { db, segredoSessao, dirDados } = require('./src/db');
+const { SQLiteStore, contexto, requireLogin } = require('./src/auth');
+const { cabecalhosSeguranca, auditoriaEscritas } = require('./src/seguranca');
+
+const app = express();
+const PORTA = process.env.PORTA || 3000;
+app.set('trust proxy', 1); // IP real quando atrás do túnel/proxy
+app.use(cabecalhosSeguranca);
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'src', 'vistas'));
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.use(session({
+  store: new SQLiteStore(db),
+  secret: segredoSessao,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'lax', maxAge: 12 * 3600 * 1000 }
+}));
+app.use(contexto);
+app.use(auditoriaEscritas);
+
+// Helpers disponíveis em todas as telas
+app.locals.fmtData = (d) => {
+  if (!d) return '—';
+  const s = String(d).slice(0, 10);
+  const p = s.split('-');
+  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : s;
+};
+app.locals.fmtMoeda = (v) => (v === null || v === undefined || v === '')
+  ? '—'
+  : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+app.locals.PROVEDORES = {
+  gsc: 'Google Search Console',
+  ga4: 'Google Analytics 4',
+  gtm: 'Google Tag Manager',
+  outro: 'Outra integração'
+};
+app.locals.TIPOS_INTERACAO = {
+  whatsapp: 'WhatsApp', ligacao: 'Ligação', reuniao: 'Reunião',
+  email: 'E-mail', entrevista: 'Entrevista', outro: 'Outro'
+};
+app.locals.NIVEIS = { admin: 'Administrador', equipe: 'Equipe', leitura: 'Leitura' };
+app.locals.STATUS_CLIENTE = { ativo: 'Ativo', pausado: 'Pausado', encerrado: 'Encerrado' };
+app.locals.STATUS_CONTRATO = { ativo: 'Ativo', suspenso: 'Suspenso', encerrado: 'Encerrado' };
+app.locals.RECORRENCIAS = {
+  mensal: 'Mensal', trimestral: 'Trimestral', semestral: 'Semestral',
+  anual: 'Anual', pontual: 'Pontual (sem recorrência)'
+};
+app.locals.STATUS_INTEGRACAO = { nao_configurada: 'Não configurada', configurada: 'Configurada', erro: 'Erro' };
+app.locals.RESULTADOS_INTERACAO = { contato_realizado: 'Contato realizado', sem_resposta: 'Sem resposta' };
+app.locals.STATUS_BRIEFING = { nao_enviado: 'Não enviado', enviado: 'Enviado', preenchido: 'Preenchido', validado: 'Validado' };
+app.locals.TIPOS_BRIEFING = { seo: 'SEO', refatoracao: 'Refatoração de site', outro: 'Outro' };
+app.locals.HS_OPCOES = {
+  financeiro: { em_dia: 'Em dia', inadimplente: 'Inadimplente' },
+  ticket: { alto: 'Alto', medio: 'Médio', baixo: 'Baixo' },
+  resultado: { bom: 'Bom', medio: 'Médio', ruim: 'Ruim' },
+  engajamento: { alto: 'Alto', baixo: 'Baixo' },
+  reclamacao: { elogio: 'Elogio', neutro: 'Neutro', uma_reclamacao: '1 reclamação', duas_ou_mais: '2 ou mais' }
+};
+app.locals.HS_ROTULOS = { financeiro: 'Financeiro', ticket: 'Ticket', resultado: 'Resultado', engajamento: 'Engajamento', reclamacao: 'Reclamação' };
+app.locals.HS_STATUS = { saudavel: 'Saudável', atencao: 'Atenção', risco: 'Risco', sem_avaliacao: 'Sem avaliação' };
+app.locals.PRIORIDADES = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
+app.locals.STATUS_TAREFA = { criada: 'Criada', andamento: 'Em andamento', finalizada: 'Finalizada' };
+app.locals.TIPOS_REUNIAO = {
+  acompanhamento: 'Acompanhamento', renovacao: 'Renovação', '45_dias': 'Reunião 45 dias',
+  '90_dias': 'Reunião 90 dias', visita: 'Visita presencial', outro: 'Outro'
+};
+app.locals.STATUS_REUNIAO = { agendado: 'Agendado', realizado: 'Realizado', cancelado: 'Cancelado' };
+app.locals.classificarNps = (n) => (n == null ? null : n >= 9 ? 'Promotor' : n >= 7 ? 'Neutro' : 'Detrator');
+app.locals.STATUS_PARCELA = { aberta: 'Em aberto', paga: 'Paga', renegociada: 'Renegociada', abonada: 'Abonada' };
+app.locals.TIPOS_ANEXO = { contrato: 'Contrato', adendo: 'Adendo', boleto: 'Boleto', comprovante: 'Comprovante', outro: 'Outro' };
+app.locals.TIPOS_ADENDO = { adendo: 'Adendo contratual', renegociacao: 'Renegociação', cross_sell: 'Cross-sell', upsell: 'Upsell' };
+app.locals.TIPOS_ASSINATURA = { digital: 'Digital', manual: 'Manual (à mão)' };
+app.locals.STATUS_LEAD = {
+  novo: 'Novo', validado: 'Validado', em_contato: 'Em contato',
+  proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido'
+};
+
+// Primeiro uso: enquanto não existir usuário, tudo leva ao /setup
+app.use((req, res, next) => {
+  const total = db.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n;
+  if (total === 0 && req.path !== '/setup' && !req.path.startsWith('/style')) {
+    return res.redirect('/setup');
+  }
+  next();
+});
+
+app.use(require('./src/rotas/auth'));
+app.use(requireLogin); // tudo abaixo exige login
+app.use(require('./src/rotas/painel'));
+app.use(require('./src/rotas/agenda'));
+app.use(require('./src/rotas/tarefas'));
+app.use(require('./src/rotas/reunioes'));
+app.use(require('./src/rotas/health'));
+app.use(require('./src/rotas/clientes'));
+app.use(require('./src/rotas/financeiro'));
+app.use(require('./src/rotas/comercial'));
+app.use(require('./src/rotas/servicos'));
+app.use(require('./src/rotas/etiquetas'));
+app.use(require('./src/rotas/integracoes'));
+app.use(require('./src/rotas/usuarios'));
+app.use(require('./src/rotas/conta'));
+app.use(require('./src/rotas/logs'));
+
+app.use((req, res) => {
+  res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' });
+});
+
+const dirLogs = path.join(dirDados, 'logs');
+if (!fs.existsSync(dirLogs)) fs.mkdirSync(dirLogs, { recursive: true });
+app.use((err, req, res, next) => {
+  console.error(err);
+  try {
+    fs.appendFileSync(path.join(dirLogs, 'erros.log'),
+      `[${new Date().toISOString()}] ${req.method} ${req.originalUrl} — ${err.stack || err}\n`);
+  } catch {}
+  res.status(500).render('erro', { titulo: 'Erro interno', mensagem: 'Algo deu errado. Detalhes em data/logs/erros.log e no terminal do servidor.' });
+});
+
+app.listen(PORTA, () => {
+  console.log(`Owlin Digital rodando em http://localhost:${PORTA}`);
+});

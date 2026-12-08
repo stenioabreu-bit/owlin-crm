@@ -1,0 +1,85 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <h1>Comercial — Leads</h1>
+</header>
+
+<div class="grade-resumo">
+  <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
+    <a class="cartao-resumo" href="/comercial?status=<%= v %>">
+      <div class="numero"><%= porStatus[v] || 0 %></div>
+      <div class="rotulo"><%= r %></div>
+    </a>
+  <% } %>
+</div>
+
+<section class="cartao">
+  <form method="get" action="/comercial" class="filtros">
+    <input type="text" name="q" value="<%= q %>" placeholder="Buscar por nome, empresa, e-mail, site ou telefone">
+    <select name="status">
+      <option value="">Todos os status</option>
+      <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
+        <option value="<%= v %>" <%= status === v ? 'selected' : '' %>><%= r %></option>
+      <% } %>
+    </select>
+    <button type="submit" class="botao">Filtrar</button>
+  </form>
+
+  <% if (leads.length === 0) { %>
+    <p class="vazio">Nenhum lead<%= q || status ? ' com esse filtro' : ' cadastrado' %>.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Lead</th><th>Contato</th><th>Site</th><th>Origem / segmento</th><th>Status</th><th>Produtos sugeridos</th></tr></thead>
+      <tbody>
+      <% for (const l of leads) { %>
+        <% let prods = []; try { prods = JSON.parse(l.produtos_sugeridos || '[]'); } catch {} %>
+        <tr>
+          <td>
+            <a href="/comercial/<%= l.id %>"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
+            <% if (l.empresa && l.nome) { %><div class="mini"><%= l.nome %></div><% } %>
+          </td>
+          <td class="mini"><%= [l.telefone, l.email].filter(Boolean).join(' · ') || '—' %></td>
+          <td class="mini"><%= l.site || '—' %></td>
+          <td class="mini"><%= [l.origem, l.segmento].filter(Boolean).join(' · ') || '—' %></td>
+          <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span></td>
+          <td class="mini"><%= prods.length ? prods.map(p => p.produto).join(', ') : (l.validado_em ? '—' : 'não validado') %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+
+<% if (podeEditar) { %>
+<div class="duas-colunas">
+<section class="cartao">
+  <h2>Importar planilha de leads</h2>
+  <form method="post" action="/comercial/importar" enctype="multipart/form-data" class="formulario">
+    <label>Planilha (.csv, .xlsx ou .xls, até 10 MB)
+      <input type="file" name="planilha" required accept=".csv,.xlsx,.xls">
+    </label>
+    <button type="submit" class="botao primario">Enviar e mapear colunas</button>
+    <span class="mini">A primeira linha da planilha deve ser o cabeçalho. Na próxima tela você confirma qual coluna vira qual campo. Leads duplicados (mesmo e-mail, telefone ou site) são ignorados.</span>
+  </form>
+</section>
+
+<section class="cartao">
+  <h2>Novo lead (manual)</h2>
+  <form method="post" action="/comercial" class="formulario">
+    <div class="grade-form">
+      <label>Nome do lead<input type="text" name="nome"></label>
+      <label>Empresa<input type="text" name="empresa"></label>
+      <label>Telefone / WhatsApp<input type="text" name="telefone"></label>
+      <label>E-mail<input type="email" name="email"></label>
+      <label>Site<input type="text" name="site" placeholder="https://"></label>
+      <label>Origem do lead<input type="text" name="origem" placeholder="indicação, anúncio, lista..."></label>
+      <label>Segmento<input type="text" name="segmento"></label>
+      <label>Cidade / UF<input type="text" name="cidade"></label>
+    </div>
+    <button type="submit" class="botao primario">Cadastrar lead</button>
+    <span class="mini">Redes sociais e demais campos ficam na ficha do lead.</span>
+  </form>
+</section>
+</div>
+<% } %>
+<%- include('partials/rodape') %>

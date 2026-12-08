@@ -1,0 +1,39 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Logs <span class="badge"><%= total %> registros</span></h1>
+</header>
+
+<section class="cartao">
+  <p class="mini">Trilha de auditoria para sustentação e rastreabilidade: logins (com falhas e bloqueios), toda ação de escrita feita no sistema (sem valores sensíveis — senhas e credenciais aparecem como [oculto]) e eventos de segurança. As ações financeiras detalhadas também aparecem no histórico da tela Financeiro. Erros internos ficam em <code>data/logs/erros.log</code>.</p>
+  <form method="get" action="/logs" class="filtros">
+    <input type="text" name="q" value="<%= q %>" placeholder="Buscar na ação ou no detalhe (ex.: /clientes, login falhou, abono)">
+    <select name="usuario">
+      <option value="">Todos os usuários</option>
+      <% for (const u of usuarios) { %>
+        <option value="<%= u.id %>" <%= usuarioId === u.id ? 'selected' : '' %>><%= u.nome %></option>
+      <% } %>
+    </select>
+    <button type="submit" class="botao">Filtrar</button>
+  </form>
+
+  <% if (registros.length === 0) { %>
+    <p class="vazio">Nenhum registro<%= q || usuarioId ? ' com esse filtro' : '' %>.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Detalhe</th><th>IP</th></tr></thead>
+      <tbody>
+      <% for (const r of registros) { %>
+        <tr>
+          <td class="mini"><%= r.criado_em %></td>
+          <td><%= r.usuario || '—' %></td>
+          <td><span class="badge"><%= r.acao %></span></td>
+          <td class="mini"><%= r.detalhe || '—' %></td>
+          <td class="mini"><%= r.ip || '—' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <p class="mini">Mostrando os 300 registros mais recentes<%= q || usuarioId ? ' do filtro' : '' %>.</p>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

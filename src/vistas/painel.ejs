@@ -1,0 +1,70 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Painel</h1>
+  <% if (usuario.nivel !== 'leitura') { %>
+    <a class="botao primario" href="/clientes/novo">Novo cliente</a>
+  <% } %>
+</header>
+
+<div class="grade-resumo">
+  <div class="cartao-resumo">
+    <div class="numero"><%= resumo.clientesAtivos %></div>
+    <div class="rotulo">Clientes ativos</div>
+  </div>
+  <div class="cartao-resumo">
+    <div class="numero"><%= resumo.clientesTotal %></div>
+    <div class="rotulo">Clientes no total</div>
+  </div>
+  <div class="cartao-resumo">
+    <div class="numero"><%= resumo.contratosAtivos %></div>
+    <div class="rotulo">Contratos ativos</div>
+  </div>
+  <div class="cartao-resumo">
+    <div class="numero"><%= resumo.interacoes30d %></div>
+    <div class="rotulo">Interações nos últimos 30 dias</div>
+  </div>
+</div>
+
+<div class="duas-colunas">
+  <section class="cartao">
+    <h2>Contratos vencendo em até 60 dias</h2>
+    <% if (vencendo.length === 0) { %>
+      <p class="vazio">Nenhum contrato ativo vence nos próximos 60 dias.</p>
+    <% } else { %>
+      <table>
+        <thead><tr><th>Cliente</th><th>Serviço</th><th>Vence em</th></tr></thead>
+        <tbody>
+        <% for (const c of vencendo) { %>
+          <tr>
+            <td><a href="/clientes/<%= c.cliente_id %>"><%= c.cliente %></a></td>
+            <td><%= c.servico %></td>
+            <td><%= fmtData(c.fim) %></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+
+  <section class="cartao">
+    <h2>Últimas interações</h2>
+    <% if (ultimas.length === 0) { %>
+      <p class="vazio">Nenhuma interação registrada ainda.</p>
+    <% } else { %>
+      <table>
+        <thead><tr><th>Data</th><th>Cliente</th><th>Tipo</th><th>Por</th></tr></thead>
+        <tbody>
+        <% for (const i of ultimas) { %>
+          <tr>
+            <td><%= fmtData(i.data) %></td>
+            <td><a href="/clientes/<%= i.cliente_id %>#interacoes"><%= i.cliente %></a></td>
+            <td><span class="badge"><%= TIPOS_INTERACAO[i.tipo] || i.tipo %></span></td>
+            <td><%= i.usuario || '—' %></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+</div>
+<%- include('partials/rodape') %>

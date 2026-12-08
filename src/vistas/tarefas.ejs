@@ -1,0 +1,90 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <h1>Tarefas</h1>
+</header>
+
+<% if (podeEditar) { %>
+<details class="bloco-novo">
+  <summary>Nova tarefa</summary>
+  <form method="post" action="/tarefas" class="formulario">
+    <div class="grade-form">
+      <label class="col-2">Título *
+        <input type="text" name="titulo" required>
+      </label>
+      <label>Prioridade
+        <select name="prioridade">
+          <% for (const [v, r] of Object.entries(PRIORIDADES)) { %>
+            <option value="<%= v %>" <%= v === 'media' ? 'selected' : '' %>><%= r %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Prazo
+        <input type="date" name="prazo">
+      </label>
+      <label class="col-2">Cliente (opcional)
+        <select name="cliente_id">
+          <option value="">—</option>
+          <% for (const c of clientes) { %><option value="<%= c.id %>"><%= c.nome %></option><% } %>
+        </select>
+      </label>
+      <label class="col-2">Responsável
+        <select name="usuario_id">
+          <% for (const u of usuarios) { %>
+            <option value="<%= u.id %>" <%= u.id === usuario.id ? 'selected' : '' %>><%= u.nome %></option>
+          <% } %>
+        </select>
+      </label>
+      <label class="col-4">Descrição
+        <textarea name="descricao" rows="2"></textarea>
+      </label>
+    </div>
+    <button type="submit" class="botao primario">Criar tarefa</button>
+  </form>
+</details>
+<% } %>
+
+<form method="get" action="/tarefas" class="barra-filtros">
+  <input type="search" name="q" placeholder="Buscar por título ou cliente" value="<%= q %>">
+  <button type="submit" class="botao">Filtrar</button>
+</form>
+
+<div class="kanban">
+  <% for (const [status, rotulo] of Object.entries(STATUS_TAREFA)) { %>
+  <section class="coluna-kanban">
+    <div class="titulo-coluna col-<%= status %>"><%= rotulo %> <span class="badge"><%= colunas[status].length %></span></div>
+    <% if (colunas[status].length === 0) { %><p class="vazio">Nenhuma tarefa.</p><% } %>
+    <% for (const t of colunas[status]) { %>
+      <article class="cartao-kanban">
+        <div class="item-meta">
+          <strong><%= t.titulo %></strong>
+          <span class="badge prio-<%= t.prioridade %>"><%= PRIORIDADES[t.prioridade] %></span>
+        </div>
+        <% if (t.descricao) { %><p class="mini texto-preservado"><%= t.descricao %></p><% } %>
+        <p class="mini">
+          <% if (t.cliente) { %><a href="/clientes/<%= t.cliente_id %>"><%= t.cliente %></a> · <% } %>
+          <% if (t.prazo) { %>prazo <%= fmtData(t.prazo) %> · <% } %>
+          <%= t.responsavel || '—' %>
+        </p>
+        <% if (podeEditar) { %>
+        <div class="acoes-linha">
+          <form method="post" action="/tarefas/<%= t.id %>/status">
+            <select name="status" onchange="this.form.submit()">
+              <% for (const [v, r] of Object.entries(STATUS_TAREFA)) { %>
+                <option value="<%= v %>" <%= t.status === v ? 'selected' : '' %>><%= r %></option>
+              <% } %>
+            </select>
+          </form>
+          <% if (usuario.nivel === 'admin') { %>
+            <form method="post" action="/tarefas/<%= t.id %>/excluir" onsubmit="return confirm('Excluir esta tarefa?')">
+              <button type="submit" class="link-perigo">excluir</button>
+            </form>
+          <% } %>
+        </div>
+        <% } %>
+      </article>
+    <% } %>
+  </section>
+  <% } %>
+</div>
+<%- include('partials/rodape') %>

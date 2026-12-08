@@ -1,0 +1,37 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <h1>Importar leads — mapear colunas</h1>
+</header>
+
+<section class="cartao">
+  <p><strong><%= nomeOriginal %></strong> — <%= totalLinhas %> linha(s) de dados encontradas. Diga qual coluna da planilha vira qual campo do sistema (colunas em "— ignorar —" não entram).</p>
+  <form method="post" action="/comercial/importar/confirmar" class="formulario">
+    <input type="hidden" name="arquivo" value="<%= arquivo %>">
+    <table>
+      <thead><tr><th>Coluna da planilha</th><th>Exemplo (1ª linha)</th><th>Vira o campo</th></tr></thead>
+      <tbody>
+      <% for (let i = 0; i < cabecalhos.length; i++) { %>
+        <% const sugestao = sugerirCampo(cabecalhos[i]); %>
+        <tr>
+          <td><strong><%= cabecalhos[i] || '(coluna ' + (i + 1) + ')' %></strong></td>
+          <td class="mini"><%= exemplo[i] || '—' %></td>
+          <td>
+            <select name="coluna_<%= i %>">
+              <option value="">— ignorar —</option>
+              <% for (const [v, r] of Object.entries(CAMPOS_LEAD)) { %>
+                <option value="<%= v %>" <%= sugestao === v ? 'selected' : '' %>><%= r %></option>
+              <% } %>
+            </select>
+          </td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <div class="acoes">
+      <button type="submit" class="botao primario">Importar <%= totalLinhas %> linha(s)</button>
+      <a class="botao" href="/comercial">Cancelar</a>
+    </div>
+    <span class="mini">Duplicados (mesmo e-mail, telefone ou site de um lead já cadastrado) são ignorados e informados no resultado.</span>
+  </form>
+</section>
+<%- include('partials/rodape') %>

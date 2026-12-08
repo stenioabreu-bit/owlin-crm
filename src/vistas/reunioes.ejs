@@ -1,0 +1,110 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <h1>Reuniões</h1>
+</header>
+
+<% if (podeEditar) { %>
+<details class="bloco-novo">
+  <summary>Nova reunião</summary>
+  <form method="post" action="/reunioes" class="formulario">
+    <div class="grade-form">
+      <label class="col-2">Título *
+        <input type="text" name="titulo" required placeholder="Ex.: Reunião mensal, QBR...">
+      </label>
+      <label class="col-2">Cliente *
+        <select name="cliente_id" required>
+          <option value="">Escolha…</option>
+          <% for (const c of clientes) { %><option value="<%= c.id %>"><%= c.nome %></option><% } %>
+        </select>
+      </label>
+      <label>Tipo
+        <select name="tipo">
+          <% for (const [v, r] of Object.entries(TIPOS_REUNIAO)) { %>
+            <option value="<%= v %>"><%= r %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Data *
+        <input type="date" name="data" required>
+      </label>
+      <label>Horário
+        <input type="time" name="horario">
+      </label>
+      <label>Duração (min)
+        <input type="number" name="duracao_min" value="60" min="15" step="15">
+      </label>
+      <label class="col-2">Responsável
+        <select name="usuario_id">
+          <% for (const u of usuarios) { %>
+            <option value="<%= u.id %>" <%= u.id === usuario.id ? 'selected' : '' %>><%= u.nome %></option>
+          <% } %>
+        </select>
+      </label>
+      <label class="col-4">Pauta / notas
+        <textarea name="pauta" rows="2" placeholder="O que será discutido, objetivos da reunião"></textarea>
+      </label>
+    </div>
+    <button type="submit" class="botao primario">Agendar</button>
+  </form>
+</details>
+<% } %>
+
+<form method="get" action="/reunioes" class="barra-filtros">
+  <input type="search" name="q" placeholder="Buscar por título ou cliente" value="<%= q %>">
+  <button type="submit" class="botao">Filtrar</button>
+</form>
+
+<div class="duas-colunas">
+<section class="cartao">
+  <h2>Agendadas (<%= agendadas.length %>)</h2>
+  <% if (agendadas.length === 0) { %><p class="vazio">Nenhuma reunião agendada.</p><% } %>
+  <% for (const r of agendadas) { %>
+    <article class="cartao-kanban">
+      <div class="item-meta">
+        <strong><%= fmtData(r.data) %><%= r.horario ? ' ' + r.horario : '' %></strong>
+        <span class="badge"><%= TIPOS_REUNIAO[r.tipo] %></span>
+        <a href="/clientes/<%= r.cliente_id %>"><%= r.cliente %></a>
+      </div>
+      <p class="mini"><%= r.titulo %> · <%= r.duracao_min %>min · <%= r.responsavel || '—' %></p>
+      <% if (r.pauta) { %><p class="mini texto-preservado"><%= r.pauta %></p><% } %>
+      <% if (podeEditar) { %>
+      <div class="acoes-linha">
+        <form method="post" action="/reunioes/<%= r.id %>/status" class="linha-form">
+          <input type="hidden" name="status" value="realizado">
+          <input type="text" name="resumo" placeholder="Resumo (opcional)">
+          <button type="submit" class="botao mini-botao">Realizada</button>
+        </form>
+        <form method="post" action="/reunioes/<%= r.id %>/status">
+          <input type="hidden" name="status" value="cancelado">
+          <button type="submit" class="botao perigo mini-botao">Cancelar</button>
+        </form>
+        <form method="post" action="/reunioes/<%= r.id %>/reagendar" class="linha-form">
+          <input type="date" name="data" required>
+          <input type="time" name="horario">
+          <button type="submit" class="botao mini-botao">Reagendar</button>
+        </form>
+      </div>
+      <% } %>
+    </article>
+  <% } %>
+</section>
+
+<section class="cartao">
+  <h2>Histórico</h2>
+  <% if (historico.length === 0) { %><p class="vazio">Nenhuma reunião realizada ou cancelada.</p><% } %>
+  <table>
+    <tbody>
+    <% for (const r of historico) { %>
+      <tr>
+        <td><%= fmtData(r.data) %></td>
+        <td><a href="/clientes/<%= r.cliente_id %>"><%= r.cliente %></a>
+          <div class="mini"><%= r.titulo %><%= r.resumo ? ' — ' + r.resumo : '' %></div></td>
+        <td><span class="badge <%= r.status === 'realizado' ? 'status-ativo' : 'status-encerrado' %>"><%= STATUS_REUNIAO[r.status] %></span></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+</div>
+<%- include('partials/rodape') %>

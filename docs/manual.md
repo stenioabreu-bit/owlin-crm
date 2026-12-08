@@ -1,0 +1,308 @@
+# CRM Owlin Digital — Manual
+
+Manual único do sistema: uso no dia a dia, manutenção técnica e o caminho para disponibilizar o CRM na internet (Cloudflare). Atualizado em 17/11/2026.
+
+---
+
+## Parte 1 — Uso
+
+### Como abrir o sistema
+
+1. Abra o terminal (PowerShell) na pasta do projeto: `C:\Users\Ferna\Documents\Owlin Digital`.
+2. Rode `npm start`.
+3. Abra o navegador em **http://localhost:3000**. Na rede local (Wi-Fi do escritório), as outras máquinas acessam por **http://192.168.1.77:3000** (regra de firewall "Owlin Digital (porta 3000)", perfil Privado).
+4. Para encerrar, volte ao terminal e pressione `Ctrl+C`.
+
+No primeiro acesso o sistema pede a criação do usuário administrador. Depois disso, o acesso é sempre pela tela de login.
+
+### Esqueceu sua senha
+
+O sistema não envia e-mail; a redefinição é por link:
+
+- Um **administrador** abre a tela Usuários e clica em "Link de redefinição" na linha da pessoa. O link aparece no topo da tela (válido por 1 hora) — copie e envie; a pessoa define a nova senha ao abri-lo.
+- Se o **único administrador** esqueceu a própria senha: no computador do servidor, na pasta do sistema, rode `node redefinir-senha.js seu-email`. O link aparece no terminal.
+
+### Níveis de permissão
+
+| Nível | O que pode fazer |
+|---|---|
+| Administrador | Tudo: cadastros, interações, integrações (credenciais), usuários, abono em lote e exclusões |
+| Equipe | Cadastrar e editar clientes, leads, serviços, contratos, etiquetas, interações e financeiro. Vê o status das integrações, mas não as credenciais |
+| Leitura | Só consulta |
+
+Exclusões são sempre restritas ao Administrador.
+
+### Telas
+
+#### Agenda do dia
+Operação diária do CS: reuniões de hoje; clientes sem contato há 30+ dias; retornos para hoje/atrasados (e próximos 7 dias); tentativas seguidas sem resposta (alerta a partir da 3ª, vermelho na 5ª — a contagem zera com um "Contato realizado"); briefings pendentes; contratos vencendo em até 30 dias.
+
+#### Painel
+Resumo: clientes ativos, contratos ativos, interações dos últimos 30 dias, contratos vencendo em até 60 dias e últimas interações.
+
+#### Clientes
+Lista com busca e filtro por status. Cada cliente tem uma **ficha** com:
+
+- Dados cadastrais (contato, CNPJ, site, segmento, cidade, início do contrato, publicação do site, vendedor, dia de vencimento e como o contrato foi assinado — digital com chave de verificação, ou manual).
+- **Etiquetas** e **Integrações** do cliente.
+- **Health Score** — avaliação nos 5 critérios com score calculado.
+- **Contratos** — serviço, vigência, recorrência (mensal/trimestral/semestral/anual/pontual), valor (com sugestão do preço padrão do serviço) e status.
+- **Financeiro** — contrato assinado, resumo do contratado, parcelas, anexos e adendos (regras na seção Financeiro abaixo).
+- **Renovações** — histórico com período e valores; calcula e atualiza a próxima renovação.
+- **Palavras-chave** — palavras contratadas com Tier (T1–T4) e fluxo de aprovação.
+- **Briefings** — SEO, refatoração ou outro, com status Não enviado → Enviado → Preenchido → Validado e datas de cada etapa.
+- **Interações e entrevistas** — data, tipo, título, conteúdo, resultado (Contato realizado / Sem resposta) e retorno prometido; grava quem registrou e alimenta a Agenda do dia.
+- **Reuniões** e **Pesquisas de satisfação** (NPS 0–10 com classificação promotor/neutro/detrator e CSAT 1–5 por categoria).
+
+#### Health Score
+5 critérios: Financeiro (15 pts), Ticket (15), Resultado (25), Engajamento (15) e Reclamação (30). Saudável 75+, Atenção 60–74, Risco abaixo de 60. A tela mostra a carteira ordenada do pior para o melhor. (Pesos inferidos dos sistemas de referência — ajustáveis em `src/util.js`.)
+
+#### Financeiro
+Visão geral da cobrança (em aberto, atrasado, recebido no mês), contratos manuais sem documento anexado, abono em lote e o histórico de ações.
+
+**Regras do negócio:**
+
+1. **Contrato assinado** — todo cliente registra como o contrato foi assinado. Digital: chave/código de verificação e onde está. Manual (à mão): o documento digitalizado deve ser anexado — solicitado em alerta, sem impedir o uso. O contrato anexado abre para visualização ou impressão.
+2. **Boletos e comprovantes** — o boleto enviado ao cliente e o comprovante de cada pagamento ficam anexados à parcela (PDF, imagem ou Word, até 15 MB).
+3. **Vencimento e postergação** — cada cliente tem um dia de vencimento. Postergar uma parcela gera cobrança proporcional automática: (valor ÷ 30) × dias postergados. A data original fica registrada.
+4. **Abono** — dispensar uma cobrança (parcela inteira ou só o acréscimo) exige digitar a própria senha; fica registrado quem, quando e o motivo. Abono em lote é excepcional, restrito ao administrador, também com senha.
+5. **Rastreabilidade** — vendedor, data de fechamento, onde está o contrato, e os adendos (renegociação, cross-sell, upsell), cada um com o campo "onde está". O resumo do contratado mostra serviços ativos, palavras-chave e custo por palavra (valor SEO ativo ÷ palavras aprovadas).
+6. **Parcelas** — Em aberto, Paga, Renegociada ou Abonada; toda ação entra no histórico.
+
+#### Comercial (leads)
+Funil: Novo → Validado → Em contato → Proposta → Ganho / Perdido.
+
+- **Importar planilha** (.csv/.xlsx/.xls com cabeçalho): o sistema sugere o mapeamento de cada coluna e você confirma; duplicados (mesmo e-mail, telefone ou site) são ignorados e informados.
+- **Ficha do lead** — dados, redes sociais (Instagram, Facebook, LinkedIn, YouTube, TikTok, Google Business, outra), origem, segmento, responsável e status.
+- **Validar site agora** — varredura do próprio servidor: site no ar, HTTPS, título, meta description, responsivo, GA/GTM, schema.org, llms.txt e robots.txt liberando bots de IA. Nenhum dado vai para serviço externo.
+- **Ofertar** — produtos sugeridos com motivo (sem site → Criação de site; erros básicos → Refatoração; sem fundamentos de SEO → Pacote SEO; não preparado para IA → AEO/GEO; sem medição → GA4/GTM; sem perfil → Google Meu Negócio). Regras em `src/validador-site.js` (`sugerirProdutos`).
+- **Virar cliente** — copia os dados para Clientes e abre o formulário para completar o cadastro.
+
+Limites conhecidos: páginas indexadas de verdade só existem no Search Console do dono; nota PageSpeed exigiria a API do Google (enviaria os domínios dos leads ao Google) — nenhum dos dois está na validação.
+
+#### Tarefas
+Kanban Criada → Em andamento → Finalizada, com prioridade, prazo, cliente e responsável.
+
+#### Reuniões
+Agendamentos com tipo (acompanhamento, renovação, 45/90 dias, visita), data/horário e pauta. Realizada (com resumo), Cancelada ou reagendada. As do dia aparecem na Agenda.
+
+#### Serviços
+Catálogo com **preço padrão** opcional, sugerido ao criar contrato. Serviço usado em contratos não pode ser excluído — desative-o.
+
+#### Etiquetas
+Etiquetas com cor (ex.: carteira #01 a #04). A exclusão remove de todos os clientes.
+
+#### Integrações
+Conexões por cliente (GSC, GA4, GTM e outras). Administradores editam credenciais e configuração em JSON; credenciais salvas nunca são reexibidas — preencher substitui, vazio mantém. A coleta automática das APIs será ligada nas próximas versões.
+
+#### Usuários (só Administrador)
+Criar usuários, mudar nível, desativar e redefinir senha. Não dá para rebaixar nem desativar o próprio usuário. O botão "Redefinir 2FA" desativa a verificação em duas etapas de quem perdeu o celular, para a pessoa reativar no aparelho novo.
+
+#### Segurança da conta (link "Segurança" na barra lateral)
+Cada usuário ativa ali a **verificação em duas etapas**: instala um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator ou similar), escaneia o QR code e confirma com o código de 6 dígitos. A partir daí o login tem duas etapas: senha + código do aplicativo. Para desativar, a própria senha é exigida.
+
+#### Logs (só Administrador)
+Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloqueios), toda ação de escrita feita no sistema (quem, quando, de qual IP, em qual tela — valores sensíveis aparecem como [oculto]) e os eventos de segurança (ativação/desativação de 2FA). Com busca e filtro por usuário. As ações financeiras detalhadas também aparecem na tela Financeiro; erros internos ficam em `data/logs/erros.log`.
+
+### Boas práticas
+
+- Registre a interação no dia em que aconteceu (o campo de data permite ajustar).
+- Contratos sem data de fim não entram no alerta de vencimento.
+- Dados de clientes são sensíveis: não envie cópias do banco por e-mail ou serviços externos sem necessidade.
+
+---
+
+## Parte 2 — Manutenção
+
+### Como o sistema foi construído
+
+- **Linguagem**: JavaScript, de ponta a ponta, rodando em **Node.js** no servidor. Não há etapa de compilação ou build: o código que está nas pastas é o que roda.
+- **Arquitetura**: aplicação web clássica renderizada no servidor. O navegador faz uma requisição → o **Express** (framework web) encontra a rota correspondente em `src/rotas/` → a rota consulta ou grava no banco **SQLite** (`src/db.js`) → o **EJS** monta o HTML da tela (`src/vistas/`) → o navegador recebe a página pronta. Sem API separada e sem JavaScript pesado no cliente — os poucos scripts de tela (sugestão de preço, aviso de contrato manual) são trechos inline.
+- **Lógicas de negócio** ficam em módulos próprios: `src/util.js` (Health Score, tentativas sem resposta, conversão de moeda), `src/validador-site.js` (varredura de site do lead e regras sinal → produto), `src/seguranca.js` (2FA, limite de tentativas, cabeçalhos, auditoria). Cada módulo de tela é um arquivo de rotas + um arquivo de vista.
+- **Conexões estabelecidas**: (1) navegador ↔ servidor Express na porta 3000 (HTTP local ou via túnel Cloudflare com HTTPS); (2) servidor ↔ arquivo SQLite `data/owlin.db` (driver embutido `node:sqlite`, sem serviço de banco separado); (3) servidor → internet **somente** quando o usuário clica "Validar site agora" no Comercial (o servidor visita o site do lead); nenhuma outra conexão de saída existe hoje — as APIs Google (GSC/GA4/GTM) têm a estrutura de credenciais pronta mas ainda não coletam.
+- **Sessões de login** vivem no próprio banco (tabela `sessoes`), assinadas com o segredo de `data/segredo-sessao.txt` — sobrevivem a reinícios do servidor.
+- **Permissões** são verificadas no servidor em toda rota (`requireLogin` + `requireNivel`): nenhuma tela de escrita aceita requisição de nível insuficiente, mesmo forjada.
+
+### Stack
+
+- **Node.js** (instalado em `C:\Program Files\nodejs`) + **Express** + **EJS** (sem etapa de build).
+- **SQLite** via `node:sqlite` (embutido no Node) — banco em arquivo.
+- **bcryptjs** — hash de senhas (também confirma a senha nos abonos).
+- **express-session** com store próprio em SQLite.
+- **multer** — upload dos anexos do Financeiro (`data/anexos/`) e das planilhas de leads (temporárias em `data/importacoes/`, apagadas após importar).
+- **xlsx (SheetJS)** — leitura das planilhas de leads.
+- **qrcode** — gera o QR code de cadastro da verificação em duas etapas.
+- **src/seguranca.js** — TOTP, limite de tentativas, cabeçalhos de segurança e auditoria.
+- **src/validador-site.js** — varredura do site do lead (fetch nativo, timeout 12 s) e regras sinal → produto.
+
+### Estrutura de pastas
+
+```
+Owlin Digital/
+├── server.js            Entrada: Express, sessão, helpers e montagem das rotas
+├── package.json
+├── public/style.css     Estilo de todas as telas
+├── data/                Criada no primeiro start (FAZER BACKUP DAQUI; não versionar)
+│   ├── owlin.db         Banco SQLite
+│   ├── anexos/          Contratos, boletos e comprovantes
+│   └── segredo-sessao.txt
+├── src/
+│   ├── db.js            Esquema + migrações (garantirColuna)
+│   ├── auth.js          Sessão, requireLogin, requireNivel
+│   ├── util.js          parseMoeda, tentativas sem retorno, Health Score
+│   ├── validador-site.js
+│   ├── rotas/           auth, painel, agenda, tarefas, reunioes, health,
+│   │                    clientes, financeiro, comercial, servicos, etiquetas,
+│   │                    integracoes, usuarios
+│   └── vistas/          Telas EJS (partials/topo e partials/rodape = layout)
+└── docs/manual.md       Este manual
+```
+
+### Banco de dados
+
+Arquivo `data/owlin.db`; esquema criado e migrado automaticamente no start (`src/db.js`).
+
+| Tabela | Conteúdo |
+|---|---|
+| `usuarios` | nome, email único, senha bcrypt, nivel, ativo |
+| `clientes` | cadastro, status, datas, vendedor, assinatura (tipo/chave/onde está), dia de vencimento |
+| `servicos` | catálogo com preco_padrao |
+| `contratos` | serviço, vigência, valor, recorrência, status |
+| `interacoes` | registro com resultado, retorno prometido e quem registrou |
+| `briefings` | tipo, status e datas de cada etapa |
+| `etiquetas` / `cliente_etiquetas` | etiquetas e vínculo N:N |
+| `integracoes` | provedor, status, credenciais/config (JSON) |
+| `health_scores` | 1 por cliente, 5 critérios |
+| `pesquisas` | NPS + CSAT por data |
+| `tarefas` | kanban com prioridade e prazo |
+| `reunioes` | agendadas/realizadas/canceladas |
+| `renovacoes` | histórico com período e valores |
+| `palavras_chave` | palavra, tier, status de aprovação |
+| `parcelas` | valor, acréscimo, vencimento (+original), status, pagamento, abono |
+| `anexos` | arquivos de `data/anexos/`, por tipo e parcela |
+| `adendos` | renegociação/cross-sell/upsell com vendedor e "onde está" |
+| `financeiro_log` | trilha das ações financeiras |
+| `leads` | comercial: dados, redes, funil, validação (JSON), produtos sugeridos, cliente convertido |
+| `sessoes` / `redefinicao_senha` | sessões de login e tokens de redefinição |
+
+Exclusão de cliente apaga em cascata o que é dele. Migração de esquema: `CREATE TABLE IF NOT EXISTS` + `garantirColuna` — coluna nova é aplicada sozinha no próximo start.
+
+### Backup
+
+Copiar a pasta `data/` inteira (banco + anexos + segredo) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
+
+### Operação
+
+- Iniciar: `npm start` (porta padrão 3000; variável `PORTA` muda).
+- Logs e erros: terminal onde o servidor roda.
+- Instância de teste sem tocar nos dados reais: variável `DADOS_DIR` apontando para outra pasta.
+- Reset do único admin: `node redefinir-senha.js email`.
+
+### Métodos de segurança aplicados
+
+1. **Senhas** com hash bcrypt (custo 10) — nunca em texto puro; mínimo de 8 caracteres.
+2. **Verificação em duas etapas (TOTP)** por aplicativo autenticador (padrão RFC 6238, o mesmo do Google Authenticator), implementada com a criptografia nativa do Node, sem serviço externo. Segredo por usuário no banco; ativação exige confirmar um código; comparação em tempo constante.
+3. **Limite de tentativas**: 5 falhas seguidas de senha ou de código 2FA (contadas por e-mail e por IP separadamente) bloqueiam novas tentativas por 15 minutos. Bloqueios ficam na tabela `tentativas_login` e sobrevivem a reinícios.
+4. **Trilha de auditoria** (tabela `auditoria`, tela Logs): logins, falhas, bloqueios, eventos de 2FA e toda ação de escrita com usuário, IP e horário; campos sensíveis (senha, credenciais, tokens) são gravados como [oculto].
+5. **Cabeçalhos de segurança** em toda resposta: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options (DENY), Referrer-Policy, Permissions-Policy e HSTS quando atrás de HTTPS.
+6. **Anti-SSRF** no validador de site: a varredura resolve o DNS e recusa endereços internos (localhost, 10.x, 172.16–31.x, 192.168.x, 169.254.x, IPv6 privados), inclusive em redirecionamentos.
+7. **Uploads restritos**: extensões permitidas (PDF/imagem/Word nas finanças; planilhas na importação), tamanho máximo, nome de arquivo re-gerado no disco, download sempre com o nome original via rota autenticada.
+8. **Abonos financeiros** exigem re-digitar a própria senha e ficam registrados (quem, quando, motivo).
+9. **Sessões**: cookie httpOnly + SameSite=Lax, expiração de 12 h, segredo persistente fora do código.
+10. **Permissões no servidor** em toda rota (admin/equipe/leitura); exclusões só admin.
+
+**Limites conhecidos (honestos):** credenciais de integração ainda em texto no banco local — **criptografá-las é obrigatório antes de expor na internet**; não há proteção CSRF por token (mitigada pelo SameSite=Lax); o CSP usa 'unsafe-inline' por causa dos scripts de tela; a biblioteca xlsx (0.18.5) tem vulnerabilidades conhecidas para planilhas maliciosas — importe apenas planilhas da própria equipe.
+
+### Logs e sustentação
+
+- **Tela Logs** (admin): auditoria completa com busca e filtro por usuário — a primeira parada para investigar "quem fez / quando / de onde".
+- **`data/logs/erros.log`**: todo erro interno (500) com data, rota e stack trace — a primeira parada para investigar falha técnica.
+- **Histórico do Financeiro**: trilha específica das ações de cobrança na tela Financeiro.
+- **Terminal do servidor**: saída ao vivo, útil durante o desenvolvimento.
+
+### Como estender
+
+1. Nova tela: `src/rotas/<modulo>.js` (Router + `requireNivel`), registrar em `server.js`, vista em `src/vistas/`, link no menu em `partials/topo.ejs`.
+2. API de integração (GSC/GA4/GTM): criar `src/integracoes/<provedor>.js` recebendo `credenciais`/`config`, instalar `googleapis` quando chegar a hora e atualizar `integracoes.status`.
+3. Regras de oferta do Comercial: editar `sugerirProdutos` em `src/validador-site.js`.
+
+### Migração futura para Docker + PostgreSQL
+
+1. **Banco**: todo acesso passa por `src/db.js`; trocar por adaptador `pg` com a mesma interface. Ajustes: `AUTOINCREMENT` → `IDENTITY`, `datetime('now','localtime')` → `now()`, parâmetros `?` → `$1...`.
+2. **Dados**: exportar do SQLite e importar na ordem das FKs.
+3. **Docker**: dois containers (app + PostgreSQL) via docker-compose, conexão por variáveis de ambiente.
+4. **Obrigatório ao expor**: HTTPS, `cookie.secure`, criptografia das credenciais, senha forte.
+
+---
+
+## Parte 3 — Disponibilizar na internet (Cloudflare Tunnel)
+
+Objetivo: a equipe (4 usuários) acessar o CRM por **https://crm.owlin.com.br**, sem abrir porta no roteador, com o Cloudflare Access na frente (só e-mails autorizados chegam à tela de login).
+
+**Estado atual:** `cloudflared` 2026.11.0 já instalado neste PC (`C:\Program Files (x86)\cloudflared\cloudflared.exe`). O DNS do owlin.com.br está na **Hostinger** (`ns1/ns2.dns-parking.com`) — o passo 1 ainda não foi feito.
+
+### Passo 1 — Levar o domínio para a Cloudflare (ação do Fernando, ~15 min + propagação)
+
+1. Criar conta gratuita em https://dash.cloudflare.com/sign-up
+2. "Add a site" → `owlin.com.br` → plano **Free**. A Cloudflare importa os registros DNS existentes. **Conferir na lista** se os registros do site e do e-mail (A, CNAME, MX) apareceram — o site continua hospedado onde está; só o DNS muda de casa.
+3. A Cloudflare mostra 2 nameservers (ex.: `ana.ns.cloudflare.com`). No painel da **Hostinger**, em Domínios → owlin.com.br → Nameservers, trocar os dois atuais pelos da Cloudflare.
+4. Aguardar o site ficar **Active** no painel da Cloudflare (minutos a algumas horas).
+
+### Passo 2 — Criar o túnel (no PC do servidor; pode ser guiado pelo assistente)
+
+```powershell
+& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel login
+```
+Abre o navegador: entrar na conta Cloudflare e autorizar o domínio owlin.com.br (gera o certificado em `%USERPROFILE%\.cloudflared\cert.pem`).
+
+```powershell
+& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel create owlin-crm
+```
+Anotar o **ID do túnel** exibido (gera também o arquivo de credenciais `.json` na pasta `.cloudflared`).
+
+Criar `%USERPROFILE%\.cloudflared\config.yml`:
+
+```yaml
+tunnel: <ID-do-tunel>
+credentials-file: C:\Users\Ferna\.cloudflared\<ID-do-tunel>.json
+ingress:
+  - hostname: crm.owlin.com.br
+    service: http://localhost:3000
+  - service: http_status:404
+```
+
+Apontar o DNS do subdomínio para o túnel:
+
+```powershell
+& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns owlin-crm crm.owlin.com.br
+```
+
+### Passo 3 — Rodar como serviço do Windows (sobrevive a reinicializações)
+
+Em PowerShell **como administrador**:
+
+```powershell
+& "C:\Program Files (x86)\cloudflared\cloudflared.exe" service install
+```
+
+O serviço "cloudflared" inicia junto com o Windows. O CRM (`npm start`) também precisa estar rodando — o ideal é registrá-lo como tarefa agendada de inicialização ou serviço (pode ser feito com o assistente).
+
+### Passo 4 — Proteger com Cloudflare Access (obrigatório antes de divulgar a URL)
+
+No painel Cloudflare → Zero Trust (plano Free, até 50 usuários):
+
+1. Access → Applications → Add application → Self-hosted.
+2. Application domain: `crm.owlin.com.br`.
+3. Policy "Equipe Owlin": Action **Allow**, Include → Emails → os 4 e-mails da equipe.
+4. Salvar. A partir daí, quem abrir a URL precisa confirmar um código recebido no e-mail autorizado antes de chegar ao CRM.
+
+### Passo 5 — Reforços no app antes de publicar
+
+Já aplicados em 17/11/2026 (detalhes em "Métodos de segurança aplicados", Parte 2): limite de tentativas de login, verificação em duas etapas, anti-SSRF no validador, cabeçalhos de segurança e trilha de auditoria. Antes de divulgar a URL pública restam:
+
+1. Conferir senha forte dos 4 usuários e **ativar o 2FA de cada um** (tela Segurança).
+2. Criptografar as credenciais de integração (quando as APIs forem ligadas).
+
+### Riscos que permanecem mesmo com tudo acima
+
+O CRM roda neste PC: se o app for comprometido, o atacante age no contexto deste computador; e o acesso da equipe depende do PC ligado. O destino definitivo que elimina os dois pontos é a **VPS com Docker + PostgreSQL** (Parte 2, migração) — o túnel é a solução de agora, não a final.

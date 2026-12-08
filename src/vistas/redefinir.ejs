@@ -1,0 +1,16 @@
+<%- include('partials/topo') %>
+<div class="cartao-solo">
+  <div class="marca grande">Owlin <span>Digital</span></div>
+  <p class="subtitulo">Redefinir a senha de <strong><%= nome %></strong></p>
+  <% if (erro) { %><div class="alerta"><%= erro %></div><% } %>
+  <form method="post" action="/redefinir/<%= token %>">
+    <label>Nova senha (mínimo 8 caracteres)
+      <input type="password" name="senha" minlength="8" required autofocus>
+    </label>
+    <label>Repita a nova senha
+      <input type="password" name="senha2" minlength="8" required>
+    </label>
+    <button type="submit" class="botao primario largo">Redefinir senha</button>
+  </form>
+</div>
+<%- include('partials/rodape') %>

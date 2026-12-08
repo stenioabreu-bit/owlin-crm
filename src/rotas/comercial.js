@@ -1,0 +1,270 @@
+// Comercial: leads, importação por planilha, validação automática do site,
+// sugestão de produtos e conversão em cliente.
+const path = require('path');
+const fs = require('fs');
+const express = require('express');
+const multer = require('multer');
+const XLSX = require('xlsx');
+const { db, dirDados } = require('../db');
+const { requireNivel } = require('../auth');
+const { validarSite, sugerirProdutos, ROTULOS_CHECKS } = require('../validador-site');
+
+const rotas = express.Router();
+
+const dirImportacoes = path.join(dirDados, 'importacoes');
+if (!fs.existsSync(dirImportacoes)) fs.mkdirSync(dirImportacoes, { recursive: true });
+
+const uploadPlanilha = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, dirImportacoes),
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${path.extname(file.originalname).toLowerCase()}`)
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, ['.csv', '.xlsx', '.xls'].includes(path.extname(file.originalname).toLowerCase()))
+});
+
+// Campos do lead que a importação pode preencher (ordem de exibição no mapeamento)
+const CAMPOS_LEAD = {
+  nome: 'Nome do lead', empresa: 'Empresa', telefone: 'Telefone', email: 'E-mail', site: 'Site',
+  instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', youtube: 'YouTube',
+  tiktok: 'TikTok', google_business: 'Google Business', rede_outra: 'Outra rede social',
+  origem: 'Origem do lead', segmento: 'Segmento', cidade: 'Cidade', estado: 'UF', observacoes: 'Observações'
+};
+
+function lerPlanilha(caminho) {
+  const wb = XLSX.readFile(caminho, { raw: false });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const linhas = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
+    .map((l) => l.map((c) => String(c).trim()))
+    .filter((l) => l.some(Boolean));
+  return linhas;
+}
+
+function normalizarChave(v) {
+  return String(v || '').toLowerCase().replace(/\s+/g, '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+}
+
+// Sugere o campo do sistema a partir do nome da coluna da planilha
+function sugerirCampo(cabecalho) {
+  const h = String(cabecalho).toLowerCase();
+  const mapa = [
+    [/empresa|raz[aã]o|neg[oó]cio/, 'empresa'], [/nome|contato|respons/, 'nome'],
+    [/whats|telefone|fone|celular/, 'telefone'], [/e-?mail/, 'email'],
+    [/site|url|dom[ií]nio|www/, 'site'], [/insta/, 'instagram'], [/face/, 'facebook'],
+    [/linked/, 'linkedin'], [/youtube/, 'youtube'], [/tik/, 'tiktok'],
+    [/google|gmn|gbp|meu neg/, 'google_business'], [/origem|fonte|canal/, 'origem'],
+    [/segmento|nicho|ramo|setor/, 'segmento'], [/cidade|munic/, 'cidade'],
+    [/estado|^uf$|\buf\b/, 'estado'], [/obs|nota|coment/, 'observacoes']
+  ];
+  for (const [re, campo] of mapa) if (re.test(h)) return campo;
+  return '';
+}
+
+// ---- Lista ----
+rotas.get('/comercial', (req, res) => {
+  const q = (req.query.q || '').trim();
+  const status = (req.query.status || '').trim();
+  let sql = `SELECT l.*, u.nome AS responsavel FROM leads l LEFT JOIN usuarios u ON u.id = l.responsavel_id WHERE 1=1`;
+  const params = [];
+  if (q) {
+    sql += ' AND (l.nome LIKE ? OR l.empresa LIKE ? OR l.email LIKE ? OR l.site LIKE ? OR l.telefone LIKE ?)';
+    const like = `%${q}%`;
+    params.push(like, like, like, like, like);
+  }
+  if (status) { sql += ' AND l.status = ?'; params.push(status); }
+  sql += ' ORDER BY l.id DESC LIMIT 300';
+  const leads = db.prepare(sql).all(...params);
+  const porStatus = {};
+  for (const r of db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all()) porStatus[r.status] = r.n;
+  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, porStatus });
+});
+
+// ---- Cadastro manual ----
+function camposLead(body) {
+  const v = (x) => (body[x] || '').trim() || null;
+  const c = {};
+  for (const campo of Object.keys(CAMPOS_LEAD)) c[campo] = v(campo);
+  return c;
+}
+
+rotas.post('/comercial', requireNivel('equipe'), (req, res) => {
+  const c = camposLead(req.body);
+  if (!c.nome && !c.empresa) {
+    req.session.flash = 'Informe ao menos o nome do lead ou a empresa.';
+    return res.redirect('/comercial');
+  }
+  const r = db.prepare(`
+    INSERT INTO leads (nome, empresa, telefone, email, site, instagram, facebook, linkedin, youtube, tiktok,
+      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(c.nome, c.empresa, c.telefone, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
+    c.tiktok, c.google_business, c.rede_outra, c.origem, c.segmento, c.cidade, c.estado, c.observacoes,
+    req.session.usuario.id);
+  req.session.flash = 'Lead cadastrado.';
+  res.redirect(`/comercial/${r.lastInsertRowid}`);
+});
+
+// ---- Importação ----
+rotas.post('/comercial/importar', requireNivel('equipe'), uploadPlanilha.single('planilha'), (req, res) => {
+  if (!req.file) {
+    req.session.flash = 'Envie uma planilha .csv, .xlsx ou .xls (até 10 MB).';
+    return res.redirect('/comercial');
+  }
+  let linhas;
+  try { linhas = lerPlanilha(req.file.path); } catch (e) {
+    fs.unlinkSync(req.file.path);
+    req.session.flash = 'Não consegui ler a planilha: ' + String(e.message).slice(0, 120);
+    return res.redirect('/comercial');
+  }
+  if (linhas.length < 2) {
+    fs.unlinkSync(req.file.path);
+    req.session.flash = 'A planilha precisa de uma linha de cabeçalho e ao menos um lead.';
+    return res.redirect('/comercial');
+  }
+  res.render('leads-importar', {
+    titulo: 'Importar leads', ativo: 'comercial',
+    arquivo: req.file.filename, nomeOriginal: req.file.originalname,
+    cabecalhos: linhas[0], exemplo: linhas[1], totalLinhas: linhas.length - 1,
+    CAMPOS_LEAD, sugerirCampo
+  });
+});
+
+rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) => {
+  const arquivo = path.basename(req.body.arquivo || '');
+  const caminho = path.join(dirImportacoes, arquivo);
+  if (!arquivo || !fs.existsSync(caminho)) {
+    req.session.flash = 'Arquivo da importação não encontrado — envie a planilha de novo.';
+    return res.redirect('/comercial');
+  }
+  let linhas;
+  try { linhas = lerPlanilha(caminho); } finally { fs.unlinkSync(caminho); }
+  const cabecalhos = linhas[0];
+  // mapeamento: body.coluna_<i> = campo do sistema (ou vazio = ignorar)
+  const mapa = [];
+  for (let i = 0; i < cabecalhos.length; i++) {
+    const campo = req.body['coluna_' + i];
+    if (campo && CAMPOS_LEAD[campo]) mapa.push([i, campo]);
+  }
+  if (mapa.length === 0) {
+    req.session.flash = 'Nenhuma coluna foi mapeada — importação cancelada.';
+    return res.redirect('/comercial');
+  }
+  // chaves já existentes para deduplicação
+  const existentes = new Set();
+  for (const l of db.prepare('SELECT email, telefone, site FROM leads').all()) {
+    for (const v of [l.email, l.telefone, l.site]) if (v) existentes.add(normalizarChave(v));
+  }
+  const ins = db.prepare(`
+    INSERT INTO leads (nome, empresa, telefone, email, site, instagram, facebook, linkedin, youtube, tiktok,
+      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  let importados = 0, duplicados = 0, vazios = 0;
+  for (const linha of linhas.slice(1)) {
+    const lead = {};
+    for (const [i, campo] of mapa) lead[campo] = (linha[i] || '').trim() || null;
+    if (!lead.nome && !lead.empresa && !lead.email && !lead.telefone) { vazios++; continue; }
+    const chaves = [lead.email, lead.telefone, lead.site].filter(Boolean).map(normalizarChave);
+    if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
+    chaves.forEach((c) => existentes.add(c));
+    ins.run(lead.nome || null, lead.empresa || null, lead.telefone || null, lead.email || null, lead.site || null,
+      lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
+      lead.google_business || null, lead.rede_outra || null, lead.origem || null, lead.segmento || null,
+      lead.cidade || null, lead.estado || null, lead.observacoes || null, req.session.usuario.id);
+    importados++;
+  }
+  req.session.flash = `Importação concluída: ${importados} lead(s) importado(s), ${duplicados} duplicado(s) ignorado(s), ${vazios} linha(s) vazia(s).`;
+  res.redirect('/comercial');
+});
+
+// ---- Ficha ----
+rotas.get('/comercial/:id(\\d+)', (req, res, next) => {
+  const lead = db.prepare('SELECT l.*, u.nome AS responsavel FROM leads l LEFT JOIN usuarios u ON u.id = l.responsavel_id WHERE l.id = ?').get(req.params.id);
+  if (!lead) return next();
+  let validacao = null, produtos = [];
+  if (lead.validacao) {
+    try { validacao = JSON.parse(lead.validacao); } catch { validacao = null; }
+  }
+  if (lead.produtos_sugeridos) {
+    try { produtos = JSON.parse(lead.produtos_sugeridos); } catch { produtos = []; }
+  }
+  const usuarios = db.prepare('SELECT id, nome FROM usuarios WHERE ativo = 1 ORDER BY nome').all();
+  res.render('lead-ficha', {
+    titulo: lead.empresa || lead.nome || 'Lead', ativo: 'comercial',
+    lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD
+  });
+});
+
+rotas.post('/comercial/:id(\\d+)', requireNivel('equipe'), (req, res, next) => {
+  const existe = db.prepare('SELECT id FROM leads WHERE id = ?').get(req.params.id);
+  if (!existe) return next();
+  const c = camposLead(req.body);
+  const responsavel = Number(req.body.responsavel_id) || null;
+  db.prepare(`
+    UPDATE leads SET nome=?, empresa=?, telefone=?, email=?, site=?, instagram=?, facebook=?, linkedin=?,
+      youtube=?, tiktok=?, google_business=?, rede_outra=?, origem=?, segmento=?, cidade=?, estado=?,
+      observacoes=?, responsavel_id=?, atualizado_em=datetime('now','localtime')
+    WHERE id=?
+  `).run(c.nome, c.empresa, c.telefone, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
+    c.tiktok, c.google_business, c.rede_outra, c.origem, c.segmento, c.cidade, c.estado, c.observacoes,
+    responsavel, req.params.id);
+  req.session.flash = 'Lead atualizado.';
+  res.redirect(`/comercial/${req.params.id}`);
+});
+
+rotas.post('/comercial/:id(\\d+)/status', requireNivel('equipe'), (req, res) => {
+  const status = ['novo', 'validado', 'em_contato', 'proposta', 'ganho', 'perdido'].includes(req.body.status) ? req.body.status : null;
+  if (status) {
+    db.prepare("UPDATE leads SET status = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(status, req.params.id);
+    req.session.flash = 'Status do lead atualizado.';
+  }
+  res.redirect(`/comercial/${req.params.id}`);
+});
+
+// Validação automática do site
+rotas.post('/comercial/:id(\\d+)/validar', requireNivel('equipe'), async (req, res, next) => {
+  const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id);
+  if (!lead) return next();
+  try {
+    const resultado = await validarSite(lead.site);
+    const produtos = sugerirProdutos(resultado, lead);
+    db.prepare(`
+      UPDATE leads SET validacao = ?, validado_em = datetime('now','localtime'), produtos_sugeridos = ?,
+        status = CASE WHEN status = 'novo' THEN 'validado' ELSE status END
+      WHERE id = ?
+    `).run(JSON.stringify(resultado), JSON.stringify(produtos), lead.id);
+    req.session.flash = resultado.erro
+      ? 'Validação concluída: ' + resultado.erro
+      : 'Validação concluída. Veja os resultados e os produtos sugeridos.';
+  } catch (e) {
+    req.session.flash = 'A validação falhou: ' + String(e.message || e).slice(0, 150);
+  }
+  res.redirect(`/comercial/${req.params.id}#validacao`);
+});
+
+// Conversão em cliente
+rotas.post('/comercial/:id(\\d+)/converter', requireNivel('equipe'), (req, res, next) => {
+  const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id);
+  if (!lead) return next();
+  if (lead.cliente_id) {
+    req.session.flash = 'Este lead já foi convertido em cliente.';
+    return res.redirect(`/comercial/${lead.id}`);
+  }
+  const r = db.prepare(`
+    INSERT INTO clientes (nome, contato_nome, telefone, email, site, segmento, cidade, estado, observacoes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(lead.empresa || lead.nome, lead.nome, lead.telefone, lead.email, lead.site, lead.segmento,
+    lead.cidade, lead.estado, lead.origem ? 'Origem do lead: ' + lead.origem : null);
+  db.prepare("UPDATE leads SET cliente_id = ?, status = 'ganho', atualizado_em = datetime('now','localtime') WHERE id = ?")
+    .run(r.lastInsertRowid, lead.id);
+  req.session.flash = 'Lead convertido em cliente. Complete o cadastro (contrato assinado, vencimento).';
+  res.redirect(`/clientes/${r.lastInsertRowid}/editar`);
+});
+
+rotas.post('/comercial/:id(\\d+)/excluir', requireNivel('admin'), (req, res) => {
+  db.prepare('DELETE FROM leads WHERE id = ?').run(req.params.id);
+  req.session.flash = 'Lead excluído.';
+  res.redirect('/comercial');
+});
+
+module.exports = rotas;

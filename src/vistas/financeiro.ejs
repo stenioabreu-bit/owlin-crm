@@ -1,0 +1,108 @@
+<%- include('partials/topo') %>
+<% const admin = usuario.nivel === 'admin'; %>
+<header class="cabecalho">
+  <h1>Financeiro</h1>
+</header>
+
+<div class="grade-resumo">
+  <div class="cartao-resumo">
+    <div class="numero"><%= fmtMoeda(totais.aberto) %></div>
+    <div class="rotulo">Em aberto (<%= abertas.length %> parcela<%= abertas.length === 1 ? '' : 's' %>)</div>
+  </div>
+  <div class="cartao-resumo">
+    <div class="numero texto-perigo"><%= fmtMoeda(totais.atrasado) %></div>
+    <div class="rotulo">Atrasado (<%= atrasadas.length %> parcela<%= atrasadas.length === 1 ? '' : 's' %>)</div>
+  </div>
+  <div class="cartao-resumo">
+    <div class="numero"><%= fmtMoeda(totais.recebidoMes) %></div>
+    <div class="rotulo">Recebido neste mês</div>
+  </div>
+</div>
+
+<% if (contratosPendentes.length > 0) { %>
+<section class="cartao">
+  <h2>Contratos assinados à mão sem documento anexado</h2>
+  <p class="mini">Solicitado, não impeditivo: anexe o contrato digitalizado na ficha de cada cliente (seção Financeiro).</p>
+  <p>
+    <% for (const c of contratosPendentes) { %>
+      <a href="/clientes/<%= c.id %>#financeiro" class="badge status-pausado"><%= c.nome %></a>
+    <% } %>
+  </p>
+</section>
+<% } %>
+
+<section class="cartao">
+  <h2>Parcelas em aberto</h2>
+  <% if (abertas.length === 0) { %>
+    <p class="vazio">Nenhuma parcela em aberto.</p>
+  <% } else { %>
+    <form method="post" action="/parcelas/abonar-lote">
+    <table>
+      <thead><tr>
+        <% if (admin) { %><th></th><% } %>
+        <th>Cliente</th><th>Nº</th><th>Valor</th><th>Acréscimo</th><th>Vencimento</th><th></th>
+      </tr></thead>
+      <tbody>
+      <% for (const p of abertas) { %>
+        <tr>
+          <% if (admin) { %><td><input type="checkbox" name="parcelas" value="<%= p.id %>"></td><% } %>
+          <td><a href="/clientes/<%= p.cliente_id %>#financeiro"><strong><%= p.cliente %></strong></a></td>
+          <td><%= p.numero || p.id %></td>
+          <td><%= fmtMoeda(p.valor) %></td>
+          <td><%= p.acrescimo ? fmtMoeda(p.acrescimo) : '—' %></td>
+          <td><%= fmtData(p.vencimento) %> <% if (p.vencimento < hoje) { %><span class="badge integ-erro">atrasada</span><% } %></td>
+          <td class="mini"><%= p.descricao || '' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% if (admin) { %>
+      <details class="bloco-novo">
+        <summary>Abonar em lote (excepcional — só administrador)</summary>
+        <p class="mini">Abona todas as parcelas marcadas acima. Exige a sua senha e fica registrado no histórico com o seu usuário.</p>
+        <div class="acoes-parcela">
+          <input type="text" name="motivo" placeholder="motivo do abono" size="30">
+          <input type="password" name="senha" placeholder="sua senha (obrigatória)" required size="18">
+          <button type="submit" class="botao perigo">Abonar parcelas marcadas</button>
+        </div>
+      </details>
+    <% } %>
+    </form>
+  <% } %>
+</section>
+
+<section class="cartao">
+  <h2>Regras do negócio — Financeiro</h2>
+  <ol class="mini">
+    <li><strong>Contrato assinado:</strong> todo cliente carrega como foi assinado. Digital: chave de verificação e onde está. Manual: o documento digitalizado deve ser anexado (solicitado em toda tela, mas não impede o uso).</li>
+    <li><strong>Boletos e comprovantes:</strong> o boleto enviado ao cliente e o comprovante de cada pagamento ficam anexados à parcela correspondente.</li>
+    <li><strong>Vencimento:</strong> cada cliente tem um dia de vencimento. Postergar o vencimento de uma parcela gera cobrança proporcional: (valor ÷ 30) × dias postergados.</li>
+    <li><strong>Abono:</strong> dispensar a cobrança (da parcela ou só do acréscimo) exige a senha de quem abona e fica registrado (quem, quando, motivo). Abono em lote é excepcional e restrito ao administrador.</li>
+    <li><strong>Rastreabilidade:</strong> todo contrato registra vendedor, data de fechamento, onde está o documento e as renegociações, cross-sells e upsells (adendos), cada um dizendo onde está a informação.</li>
+    <li><strong>Parcelas:</strong> cada parcela tem um estado claro — em aberto, paga, renegociada ou abonada — e as ações ficam no histórico (log) abaixo.</li>
+  </ol>
+</section>
+
+<section class="cartao">
+  <h2>Histórico de ações</h2>
+  <% if (logs.length === 0) { %>
+    <p class="vazio">Nenhuma ação registrada ainda.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Quando</th><th>Ação</th><th>Cliente</th><th>Detalhe</th><th>Por</th></tr></thead>
+      <tbody>
+      <% const ROTULO_ACAO = { criacao: 'Parcelas geradas', pagamento: 'Pagamento', postergacao: 'Postergação', abono: 'Abono', abono_lote: 'Abono em lote', renegociacao: 'Renegociação' }; %>
+      <% for (const l of logs) { %>
+        <tr>
+          <td class="mini"><%= l.criado_em %></td>
+          <td><span class="badge"><%= ROTULO_ACAO[l.acao] || l.acao %></span></td>
+          <td><%= l.cliente || '—' %></td>
+          <td class="mini"><%= l.detalhe || '—' %></td>
+          <td class="mini"><%= l.usuario || '—' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

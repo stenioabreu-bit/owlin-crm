@@ -1,0 +1,47 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <h1>Etiquetas</h1>
+</header>
+
+<% if (podeEditar) { %>
+<section class="cartao">
+  <h2>Nova etiqueta</h2>
+  <form method="post" action="/etiquetas" class="formulario linha-form">
+    <label>Nome *
+      <input type="text" name="nome" required placeholder="Ex.: #01, briefing enviado">
+    </label>
+    <label>Cor
+      <input type="color" name="cor" value="#1b5e20">
+    </label>
+    <button type="submit" class="botao primario">Criar</button>
+  </form>
+</section>
+<% } %>
+
+<section class="cartao">
+  <% if (etiquetas.length === 0) { %>
+    <p class="vazio">Nenhuma etiqueta criada.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Etiqueta</th><th>Clientes com a etiqueta</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
+      <tbody>
+      <% for (const e of etiquetas) { %>
+        <tr>
+          <td><span class="etiqueta" style="--cor: <%= e.cor %>"><%= e.nome %></span></td>
+          <td><%= e.clientes %></td>
+          <% if (podeEditar) { %>
+          <td class="acoes-linha">
+            <form method="post" action="/etiquetas/<%= e.id %>/excluir"
+                  onsubmit="return confirm('Excluir a etiqueta <%= e.nome %>? Ela será removida de todos os clientes.')">
+              <button type="submit" class="botao perigo mini-botao">Excluir</button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

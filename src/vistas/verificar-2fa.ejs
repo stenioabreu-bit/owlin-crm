@@ -1,0 +1,14 @@
+<%- include('partials/topo') %>
+<div class="cartao-solo">
+  <div class="marca grande">Owlin <span>Digital</span></div>
+  <p class="subtitulo">Verificação em duas etapas</p>
+  <% if (erro) { %><div class="alerta"><%= erro %></div><% } %>
+  <form method="post" action="/verificar-2fa">
+    <label>Código do aplicativo autenticador
+      <input type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus placeholder="000000">
+    </label>
+    <button type="submit" class="botao primario largo">Confirmar</button>
+  </form>
+  <p class="rodape-login"><a href="/login">Voltar ao login</a></p>
+</div>
+<%- include('partials/rodape') %>

@@ -1,0 +1,96 @@
+<%- include('partials/topo') %>
+<% const c = cliente || {}; %>
+<header class="cabecalho">
+  <h1><%= c.id ? 'Editar cliente' : 'Novo cliente' %></h1>
+</header>
+<% if (erro) { %><div class="alerta"><%= erro %></div><% } %>
+
+<form method="post" action="<%= c.id ? '/clientes/' + c.id : '/clientes' %>" class="cartao formulario">
+  <div class="grade-form">
+    <label class="col-2">Nome do cliente *
+      <input type="text" name="nome" value="<%= c.nome || '' %>" required autofocus>
+    </label>
+    <label class="col-2">Razão social
+      <input type="text" name="razao_social" value="<%= c.razao_social || '' %>">
+    </label>
+    <label>CNPJ
+      <input type="text" name="cnpj" value="<%= c.cnpj || '' %>">
+    </label>
+    <label>Site
+      <input type="text" name="site" value="<%= c.site || '' %>" placeholder="https://">
+    </label>
+    <label>Segmento
+      <input type="text" name="segmento" value="<%= c.segmento || '' %>">
+    </label>
+    <label>Status
+      <select name="status">
+        <% for (const [valor, rotulo] of Object.entries(STATUS_CLIENTE)) { %>
+          <option value="<%= valor %>" <%= (c.status || 'ativo') === valor ? 'selected' : '' %>><%= rotulo %></option>
+        <% } %>
+      </select>
+    </label>
+    <label>Nome do contato
+      <input type="text" name="contato_nome" value="<%= c.contato_nome || '' %>">
+    </label>
+    <label>Telefone / WhatsApp
+      <input type="text" name="telefone" value="<%= c.telefone || '' %>">
+    </label>
+    <label class="col-2">E-mail
+      <input type="email" name="email" value="<%= c.email || '' %>">
+    </label>
+    <label>Início do contrato
+      <input type="date" name="inicio_contrato" value="<%= c.inicio_contrato || '' %>">
+    </label>
+    <label>Publicação do site
+      <input type="date" name="publicacao_site" value="<%= c.publicacao_site || '' %>">
+    </label>
+    <label>Próxima renovação
+      <input type="date" name="proxima_renovacao" value="<%= c.proxima_renovacao || '' %>">
+    </label>
+    <label>Valor da parcela (R$)
+      <input type="text" name="valor_parcela" placeholder="0,00" value="<%= c.valor_parcela != null ? Number(c.valor_parcela).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '' %>">
+    </label>
+    <label>Cidade
+      <input type="text" name="cidade" value="<%= c.cidade || '' %>">
+    </label>
+    <label>Estado
+      <input type="text" name="estado" value="<%= c.estado || '' %>" maxlength="2" placeholder="UF">
+    </label>
+    <label>Vendedor (quem fechou)
+      <input type="text" name="vendedor" value="<%= c.vendedor || '' %>">
+    </label>
+    <label>Dia de vencimento (1–31)
+      <input type="number" name="dia_vencimento" min="1" max="31" value="<%= c.dia_vencimento || '' %>">
+    </label>
+    <label>Assinatura do contrato
+      <select name="assinatura_tipo" id="assinatura_tipo">
+        <option value="" <%= !c.assinatura_tipo ? 'selected' : '' %>>— não informado —</option>
+        <option value="digital" <%= c.assinatura_tipo === 'digital' ? 'selected' : '' %>>Digital</option>
+        <option value="manual" <%= c.assinatura_tipo === 'manual' ? 'selected' : '' %>>Manual (à mão)</option>
+      </select>
+    </label>
+    <label>Chave / código da assinatura digital
+      <input type="text" name="assinatura_chave" value="<%= c.assinatura_chave || '' %>" placeholder="chave de verificação (se digital)">
+    </label>
+    <label class="col-2">Onde está o contrato
+      <input type="text" name="contrato_local" value="<%= c.contrato_local || '' %>" placeholder="plataforma, pasta ou link do documento">
+    </label>
+    <p class="mini col-2" id="aviso-assinatura" style="display:none">Contrato assinado à mão: anexar o documento digitalizado é solicitado (seção Financeiro da ficha). Não impede o cadastro.</p>
+    <label class="col-4">Observações
+      <textarea name="observacoes" rows="4"><%= c.observacoes || '' %></textarea>
+    </label>
+  </div>
+  <div class="acoes">
+    <button type="submit" class="botao primario"><%= c.id ? 'Salvar alterações' : 'Cadastrar cliente' %></button>
+    <a class="botao" href="<%= c.id ? '/clientes/' + c.id : '/clientes' %>">Cancelar</a>
+  </div>
+</form>
+<script>
+  (function () {
+    var sel = document.getElementById('assinatura_tipo');
+    var aviso = document.getElementById('aviso-assinatura');
+    function atualiza() { aviso.style.display = sel.value === 'manual' ? '' : 'none'; }
+    sel.addEventListener('change', atualiza); atualiza();
+  })();
+</script>
+<%- include('partials/rodape') %>
