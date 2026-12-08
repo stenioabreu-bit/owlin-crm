@@ -93,9 +93,11 @@ function cabecalhosSeguranca(req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  // Scripts e estilos são locais; inline é usado nas telas, por isso 'unsafe-inline'.
+  // Scripts e estilos são locais (inline é usado nas telas, por isso 'unsafe-inline');
+  // a única origem externa é a fonte Outfit, da identidade visual, servida pelo Google Fonts.
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+    "default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'");
   if (req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   }

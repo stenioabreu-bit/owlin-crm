@@ -3,30 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><%= titulo %> — Owlin Digital</title>
+<title><%= titulo %> · OWLIN CRM</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <% if (usuario) { %>
+<%
+  const menuAtivo = typeof ativo !== 'undefined' ? ativo : '';
+  const item = (chave, href, ico, nome) =>
+    `<a href="${href}" class="${menuAtivo === chave ? 'ativo' : ''}"><span class="ico" aria-hidden="true">${ico}</span>${nome}</a>`;
+%>
 <div class="layout">
   <aside class="sidebar">
-    <div class="marca">Owlin <span>Digital</span></div>
+    <a class="marca" href="/"><img src="/img/coruja.png" alt=""><span><b>OWLIN</b> <i>//</i> CRM</span></a>
     <nav>
-      <a href="/" class="<%= (typeof ativo !== 'undefined' && ativo === 'painel') ? 'ativo' : '' %>">Painel</a>
-      <a href="/agenda" class="<%= (typeof ativo !== 'undefined' && ativo === 'agenda') ? 'ativo' : '' %>">Agenda do dia</a>
-      <a href="/clientes" class="<%= (typeof ativo !== 'undefined' && ativo === 'clientes') ? 'ativo' : '' %>">Clientes</a>
-      <a href="/health-score" class="<%= (typeof ativo !== 'undefined' && ativo === 'health') ? 'ativo' : '' %>">Health Score</a>
-      <a href="/financeiro" class="<%= (typeof ativo !== 'undefined' && ativo === 'financeiro') ? 'ativo' : '' %>">Financeiro</a>
-      <a href="/comercial" class="<%= (typeof ativo !== 'undefined' && ativo === 'comercial') ? 'ativo' : '' %>">Comercial</a>
-      <a href="/tarefas" class="<%= (typeof ativo !== 'undefined' && ativo === 'tarefas') ? 'ativo' : '' %>">Tarefas</a>
-      <a href="/reunioes" class="<%= (typeof ativo !== 'undefined' && ativo === 'reunioes') ? 'ativo' : '' %>">Reuniões</a>
-      <a href="/servicos" class="<%= (typeof ativo !== 'undefined' && ativo === 'servicos') ? 'ativo' : '' %>">Serviços</a>
-      <a href="/integracoes" class="<%= (typeof ativo !== 'undefined' && ativo === 'integracoes') ? 'ativo' : '' %>">Integrações</a>
-      <a href="/etiquetas" class="<%= (typeof ativo !== 'undefined' && ativo === 'etiquetas') ? 'ativo' : '' %>">Etiquetas</a>
-      <a href="/pdf-builder">PDF Builder</a>
+      <div class="grupo-menu">Dia a dia</div>
+      <%- item('painel', '/', '🏠', 'Painel') %>
+      <%- item('agenda', '/agenda', '📅', 'Agenda do dia') %>
+      <%- item('tarefas', '/tarefas', '✅', 'Tarefas') %>
+      <%- item('reunioes', '/reunioes', '🤝', 'Reuniões') %>
+      <div class="grupo-menu">Clientes</div>
+      <%- item('clientes', '/clientes', '👥', 'Clientes') %>
+      <%- item('health', '/health-score', '💚', 'Health Score') %>
+      <%- item('financeiro', '/financeiro', '💰', 'Financeiro') %>
+      <div class="grupo-menu">Vendas</div>
+      <%- item('comercial', '/comercial', '🎯', 'Comercial (leads)') %>
+      <%- item('pdf-builder', '/pdf-builder', '📄', 'PDF Builder') %>
+      <div class="grupo-menu">Configurações</div>
+      <%- item('servicos', '/servicos', '🧩', 'Serviços') %>
+      <%- item('etiquetas', '/etiquetas', '🏷️', 'Etiquetas') %>
+      <%- item('integracoes', '/integracoes', '🔌', 'Integrações') %>
       <% if (usuario.nivel === 'admin') { %>
-        <a href="/usuarios" class="<%= (typeof ativo !== 'undefined' && ativo === 'usuarios') ? 'ativo' : '' %>">Usuários</a>
-        <a href="/logs" class="<%= (typeof ativo !== 'undefined' && ativo === 'logs') ? 'ativo' : '' %>">Logs</a>
+        <%- item('usuarios', '/usuarios', '👤', 'Usuários') %>
+        <%- item('logs', '/logs', '📜', 'Logs') %>
       <% } %>
     </nav>
     <div class="sessao">
