@@ -60,6 +60,8 @@ src/cofre.js           Criptografia das credenciais de integração
 src/util.js            Regras: Health Score, tentativas sem resposta, parseMoeda
 src/validador-site.js  Varredura do site dos leads e regras de produto sugerido
 src/rotas/*.js         Um arquivo por módulo (clientes, financeiro, comercial...)
+src/rotas/pdf-builder.js  PDF Builder: API JSON + tela própria em /pdf-builder (CSP libera só as fontes do Google)
+src/pdf-builder/       Motor das apresentações (motor.js, estilo.css) e a tela (publico/, JS puro)
 src/vistas/*.ejs       As telas; partials/topo.ejs tem o menu lateral
 public/style.css       Todo o estilo
 scripts/               Dados de teste, inicialização em modo teste e o iniciar.js do atalho "Iniciar CRM.cmd"
@@ -68,6 +70,8 @@ docs/                  Manual e este guia
 ```
 
 Fluxo de uma requisição: navegador → rota em `src/rotas/` → consulta ou gravação via `db.prepare(...)` → `res.render('tela', dados)` → HTML pronto.
+
+O PDF Builder é a exceção: uma tela em JS puro (`src/pdf-builder/publico/app.js`) que conversa com `/pdf-builder/api/*` em JSON. Os dados dele são arquivos YAML em `data/apresentacoes/` (biblioteca + empresas), não tabelas. O PDF é gerado pelo Playwright: no Windows usa o Edge do computador; na Railway, o Chromium instalado no Dockerfile. A biblioteca real não vai para o repositório (é público): os testes montam uma fictícia.
 
 Os nomes no código estão em português (rotas, variáveis, tabelas, colunas). Mantenha o padrão.
 
