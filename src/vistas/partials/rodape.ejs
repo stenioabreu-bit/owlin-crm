@@ -2,5 +2,9 @@
 <% if (usuario) { %>
 </div>
 <% } %>
+<script>
+  // Atalhos do painel (#novo) já abrem o formulário de cadastro da tela
+  if (location.hash === '#novo') { const n = document.getElementById('novo'); if (n && n.tagName === 'DETAILS') n.open = true; }
+</script>
 </body>
 </html>

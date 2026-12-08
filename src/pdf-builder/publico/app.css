@@ -14,7 +14,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .marca { display: flex; align-items: center; gap: 8px; font-size: 16px; letter-spacing: .06em; }
 .marca b { color: var(--amarelo); }
 .marca i { font-style: normal; color: var(--amarelo); }
-.coruja { display: inline-block; width: 30px; height: 22px; overflow: hidden; }
+.coruja { display: inline-block; width: 28px; height: 28px; }
 .coruja img { width: 100%; display: block; }
 nav { display: flex; gap: 6px; }
 .aba { background: none; border: 1px solid transparent; border-radius: 99px; padding: 7px 16px; cursor: pointer; color: var(--suave); }

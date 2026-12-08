@@ -1,11 +1,48 @@
 <%- include('partials/topo') %>
-<header class="cabecalho">
-  <h1>Painel</h1>
-  <% if (usuario.nivel !== 'leitura') { %>
-    <a class="botao primario" href="/clientes/novo">Novo cliente</a>
-  <% } %>
+<%
+  const primeiroNome = String(usuario.nome || '').split(' ')[0];
+  const hora = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+  const p = pendencias;
+  const cartoes = [
+    { n: p.retornos, href: '/agenda', rotulo: 'Retornos para fazer', acao: 'Clientes esperando o seu contato hoje', tipo: 'urgente' },
+    { n: p.parcelasAtrasadas, href: '/financeiro', rotulo: 'Parcelas atrasadas', acao: 'Cobrar ou renegociar no Financeiro', tipo: 'urgente' },
+    { n: p.reunioesHoje, href: '/reunioes', rotulo: 'Reuniões hoje', acao: 'Confira a pauta antes de começar', tipo: 'pede-acao' },
+    { n: p.tarefas, href: '/tarefas', rotulo: 'Suas tarefas abertas', acao: 'Mova para "Em andamento" ou finalize', tipo: 'pede-acao' },
+    { n: p.leadsNovos, href: '/comercial?status=novo', rotulo: 'Leads novos', acao: 'Valide e faça o primeiro contato', tipo: 'pede-acao' }
+  ];
+  const algoPendente = cartoes.some((c) => c.n > 0);
+%>
+<header class="cabecalho boas-vindas">
+  <div>
+    <h1><%= saudacao %>, <span><%= primeiroNome %></span>.</h1>
+    <p class="sub"><%= algoPendente ? 'Comece pelos cartões em destaque: é o que pede ação hoje.' : 'Tudo em dia por aqui.' %></p>
+  </div>
 </header>
 
+<div class="titulo-secao">Para fazer hoje</div>
+<div class="grade-hoje">
+  <% for (const c of cartoes) { %>
+    <a class="cartao-hoje <%= c.n > 0 ? c.tipo : 'tranquilo' %>" href="<%= c.href %>">
+      <span class="numero"><%= c.n %></span>
+      <span class="rotulo"><%= c.rotulo %></span>
+      <span class="acao"><%= c.n > 0 ? c.acao : 'Nada pendente' %></span>
+    </a>
+  <% } %>
+</div>
+
+<% if (usuario.nivel !== 'leitura') { %>
+  <div class="titulo-secao">Atalhos</div>
+  <div class="atalhos">
+    <a class="botao primario" href="/clientes/novo">+ Novo cliente</a>
+    <a class="botao" href="/comercial#novo">+ Novo lead</a>
+    <a class="botao" href="/tarefas#novo">+ Nova tarefa</a>
+    <a class="botao" href="/reunioes#novo">+ Agendar reunião</a>
+    <a class="botao" href="/pdf-builder">📄 Montar apresentação</a>
+  </div>
+<% } %>
+
+<div class="titulo-secao">Visão geral</div>
 <div class="grade-resumo">
   <div class="cartao-resumo">
     <div class="numero"><%= resumo.clientesAtivos %></div>

@@ -29,7 +29,18 @@ rotas.get('/', (req, res) => {
     ORDER BY i.data DESC, i.id DESC
     LIMIT 8
   `).all();
-  res.render('painel', { titulo: 'Painel', ativo: 'painel', resumo, vencendo, ultimas });
+  // O que pede ação hoje: cada item vira um cartão com o caminho para resolver
+  const pendencias = {
+    retornos: n(`SELECT COUNT(*) AS n FROM interacoes i JOIN clientes cl ON cl.id = i.cliente_id
+      WHERE i.retorno_em IS NOT NULL AND i.retorno_concluido = 0
+        AND i.retorno_em <= date('now', 'localtime') AND cl.status != 'encerrado'`),
+    tarefas: db.prepare(`SELECT COUNT(*) AS n FROM tarefas WHERE status != 'finalizada' AND usuario_id = ?`)
+      .get(req.session.usuario.id).n,
+    reunioesHoje: n("SELECT COUNT(*) AS n FROM reunioes WHERE status = 'agendado' AND data = date('now', 'localtime')"),
+    parcelasAtrasadas: n("SELECT COUNT(*) AS n FROM parcelas WHERE status = 'aberta' AND vencimento < date('now', 'localtime')"),
+    leadsNovos: n("SELECT COUNT(*) AS n FROM leads WHERE status = 'novo'")
+  };
+  res.render('painel', { titulo: 'Painel', ativo: 'painel', resumo, vencendo, ultimas, pendencias });
 });
 
 module.exports = rotas;
