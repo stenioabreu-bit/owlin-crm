@@ -88,7 +88,7 @@ rotas.get('/clientes/:id', (req, res, next) => {
     SELECT i.*, u.nome AS usuario FROM interacoes i LEFT JOIN usuarios u ON u.id = i.usuario_id
     WHERE i.cliente_id = ? ORDER BY i.data DESC, i.id DESC
   `).all(cliente.id);
-  const integracoes = db.prepare('SELECT * FROM integracoes WHERE cliente_id = ? ORDER BY provedor').all(cliente.id);
+  const integracoes = db.prepare('SELECT id, cliente_id, provedor, nome, status, atualizado_em FROM integracoes WHERE cliente_id = ? ORDER BY provedor').all(cliente.id);
   const etiquetas = db.prepare('SELECT * FROM etiquetas ORDER BY nome COLLATE NOCASE').all();
   const marcadas = new Set(
     db.prepare('SELECT etiqueta_id FROM cliente_etiquetas WHERE cliente_id = ?').all(cliente.id).map(r => r.etiqueta_id)

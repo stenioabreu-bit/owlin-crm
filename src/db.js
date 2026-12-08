@@ -351,6 +351,11 @@ if (!fs.existsSync(arqSegredo)) {
 }
 const segredoSessao = fs.readFileSync(arqSegredo, 'utf8').trim();
 
+// Credenciais de integração cifradas no banco (chave fora do banco: ver src/cofre.js)
+const cofre = require('./cofre');
+cofre.iniciarCofre(dirDados);
+cofre.migrarCredenciais(db);
+
 // Pasta dos anexos (boletos, comprovantes, contratos manuais)
 const dirAnexos = path.join(dirDados, 'anexos');
 if (!fs.existsSync(dirAnexos)) fs.mkdirSync(dirAnexos, { recursive: true });
