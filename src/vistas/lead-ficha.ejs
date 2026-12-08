@@ -114,7 +114,7 @@
           <% } %>
         </select>
       </label>
-      <label class="col-4">Observações<textarea name="observacoes" rows="3"><%= lead.observacoes || '' %></textarea></label>
+      <label class="col-4">Observações<textarea name="observacoes" rows="<%= Math.min(18, Math.max(3, String(lead.observacoes || '').split(String.fromCharCode(10)).length + 1)) %>"><%= lead.observacoes || '' %></textarea></label>
     </div>
     <button type="submit" class="botao primario">Salvar lead</button>
   </form>

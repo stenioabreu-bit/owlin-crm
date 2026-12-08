@@ -1,25 +1,80 @@
 <%- include('partials/topo') %>
+<%
+  const novos = resumo.total - resumo.duplicados;
+  const campoDa = {};
+  for (const [campo, i] of Object.entries(mapaSugerido)) campoDa[i] = campo;
+  const faltaBasico = !pesquisa && !('empresa' in mapaSugerido) && !('nome' in mapaSugerido);
+  const contato = (l) => [l.telefone, l.email].filter(Boolean).join(' · ') || '—';
+%>
 <header class="cabecalho">
-  <h1>Importar leads — mapear colunas</h1>
+  <div>
+    <h1>Importar leads</h1>
+    <p class="sub"><%= nomeOriginal %></p>
+  </div>
 </header>
 
-<section class="cartao">
-  <p><strong><%= nomeOriginal %></strong> — <%= totalLinhas %> linha(s) de dados encontradas. Diga qual coluna da planilha vira qual campo do sistema (colunas em "— ignorar —" não entram).</p>
-  <form method="post" action="/comercial/importar/confirmar" class="formulario">
-    <input type="hidden" name="arquivo" value="<%= arquivo %>">
+<form method="post" action="/comercial/importar/confirmar" class="formulario">
+  <input type="hidden" name="arquivo" value="<%= arquivo %>">
+  <input type="hidden" name="nome_original" value="<%= nomeOriginal %>">
+
+  <section class="cartao">
+    <% if (pesquisa) { %>
+      <p class="selo-ok">✓ Planilha da Pesquisa de Leads reconhecida. As colunas já estão ligadas aos campos certos.</p>
+    <% } else if (faltaBasico) { %>
+      <p class="alerta">Não achei a coluna do nome nem da empresa. Ajuste as colunas abaixo antes de importar.</p>
+    <% } else { %>
+      <p class="selo-ok">✓ Colunas reconhecidas pelo nome. Confira a prévia; se algo estiver no lugar errado, ajuste as colunas.</p>
+    <% } %>
+
+    <div class="grade-resumo">
+      <div class="cartao-resumo"><div class="numero"><%= novos %></div><div class="rotulo">leads novos vão entrar</div></div>
+      <div class="cartao-resumo"><div class="numero" style="color: var(--texto-suave)"><%= resumo.duplicados %></div><div class="rotulo">já estão no CRM (ignorados)</div></div>
+      <div class="cartao-resumo"><div class="numero" style="color: var(--aviso)"><%= resumo.semContato %></div><div class="rotulo">sem telefone nem e-mail</div></div>
+      <div class="cartao-resumo"><div class="numero" style="color: var(--texto-suave)"><%= resumo.total %></div><div class="rotulo">linhas com lead na planilha</div></div>
+    </div>
+
+    <h2>Prévia<%= pesquisa ? ' (maiores notas)' : '' %></h2>
     <table>
-      <thead><tr><th>Coluna da planilha</th><th>Exemplo (1ª linha)</th><th>Vira o campo</th></tr></thead>
+      <thead><tr><% if (pesquisa) { %><th>Nota</th><% } %><th>Empresa / nome</th><th>Site</th><th>Cidade</th><th>Contato</th></tr></thead>
+      <tbody>
+      <% for (const { lead, nota } of amostra) { %>
+        <tr>
+          <% if (pesquisa) { %><td><strong><%= nota %></strong></td><% } %>
+          <td><%= lead.empresa || lead.nome || '—' %></td>
+          <td class="mini"><%= lead.site || '—' %></td>
+          <td><%= lead.cidade || '—' %></td>
+          <td class="mini"><%= contato(lead) %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% if (pesquisa) { %>
+      <p class="mini">Nota, análise, ferramentas, CNPJ, sócios e o resto da pesquisa ficam nas observações de cada lead. A origem fica como "Pesquisa de leads". Os de nota mais alta aparecem primeiro na lista.</p>
+    <% } %>
+
+    <div class="acoes">
+      <button type="submit" class="botao primario" <%= novos === 0 ? 'disabled' : '' %>>Importar <%= novos %> lead(s)</button>
+      <a class="botao" href="/comercial">Cancelar</a>
+    </div>
+  </section>
+
+  <% if (!pesquisa) { %>
+  <details class="bloco-novo" <%= faltaBasico ? 'open' : '' %>>
+    <summary>Ajustar colunas</summary>
+    <p class="mini">Escolha o campo de cada coluna. As que ficarem em "não importar" podem ir para as observações.</p>
+    <label class="opcao-etiqueta"><input type="checkbox" name="guardar_extras" value="1" checked> Guardar as outras colunas nas observações do lead</label>
+    <table class="tabela-mapa">
+      <thead><tr><th>Coluna da planilha</th><th>Exemplo</th><th>Vira o campo</th></tr></thead>
       <tbody>
       <% for (let i = 0; i < cabecalhos.length; i++) { %>
-        <% const sugestao = sugerirCampo(cabecalhos[i]); %>
         <tr>
           <td><strong><%= cabecalhos[i] || '(coluna ' + (i + 1) + ')' %></strong></td>
-          <td class="mini"><%= exemplo[i] || '—' %></td>
+          <td class="mini"><%= String(exemplo[i] || '—').slice(0, 120) %></td>
           <td>
             <select name="coluna_<%= i %>">
-              <option value="">— ignorar —</option>
+              <option value="">— não importar —</option>
               <% for (const [v, r] of Object.entries(CAMPOS_LEAD)) { %>
-                <option value="<%= v %>" <%= sugestao === v ? 'selected' : '' %>><%= r %></option>
+                <option value="<%= v %>" <%= campoDa[i] === v ? 'selected' : '' %>><%= r %></option>
               <% } %>
             </select>
           </td>
@@ -27,11 +82,8 @@
       <% } %>
       </tbody>
     </table>
-    <div class="acoes">
-      <button type="submit" class="botao primario">Importar <%= totalLinhas %> linha(s)</button>
-      <a class="botao" href="/comercial">Cancelar</a>
-    </div>
-    <span class="mini">Duplicados (mesmo e-mail, telefone ou site de um lead já cadastrado) são ignorados e informados no resultado.</span>
-  </form>
-</section>
+  </details>
+  <% } %>
+</form>
+<p class="mini">Leads que já existem (mesmo e-mail, telefone ou site) não são duplicados.</p>
 <%- include('partials/rodape') %>
