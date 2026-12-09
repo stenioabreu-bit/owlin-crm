@@ -51,7 +51,7 @@
       </section>
     <% } %>
   </div>
-  <% if (podeEditar) { %><p class="mini">Dica: arraste um cartão para outra coluna para mudar a etapa.</p><% } %>
+  <% if (podeEditar) { %><p class="mini">Dica: arraste um cartão para outra coluna para mudar a etapa.<% if (usuario.nivel === 'admin') { %> Para excluir vários leads de uma vez, use a <a href="/comercial?ver=lista">Lista</a>.<% } %></p><% } %>
 <% } else { %>
 
 <div class="grade-resumo">
@@ -83,15 +83,27 @@
       // Nota da Pesquisa de Leads, quando o lead veio de lá (fica nas observações)
       const notaDe = notaDoLead;
       const temNota = leads.some((l) => notaDe(l) !== null);
+      const ehAdmin = usuario.nivel === 'admin';
+      const voltarLista = '/comercial?ver=lista' + (q ? '&q=' + encodeURIComponent(q) : '') + (status ? '&status=' + encodeURIComponent(status) : '');
     %>
+    <% if (ehAdmin) { %>
+    <form method="post" action="/comercial/excluir" id="excluir-leads"
+          onsubmit="return confirm('Excluir os ' + this.querySelectorAll('input[name=ids]:checked').length + ' leads marcados? Não pode ser desfeito.')">
+      <input type="hidden" name="voltar" value="<%= voltarLista %>">
+      <div class="barra-selecao">
+        <span class="mini" id="contagem-selecao">Marque os leads para excluir vários de uma vez.</span>
+        <button type="submit" class="botao perigo mini-botao" id="botao-excluir" disabled>🗑 Excluir marcados</button>
+      </div>
+    <% } %>
     <div class="tabela-rolavel">
     <table class="tabela-leads">
-      <thead><tr><% if (temNota) { %><th>Nota</th><% } %><th>Lead</th><th>Contato</th><th>Site</th><th>Status</th><th>Produtos sugeridos</th></tr></thead>
+      <thead><tr><% if (ehAdmin) { %><th class="col-marcar"><input type="checkbox" id="marcar-todos" title="Marcar todos desta lista"></th><% } %><% if (temNota) { %><th>Nota</th><% } %><th>Lead</th><th>Contato</th><th>Site</th><th>Status</th><th>Produtos sugeridos</th></tr></thead>
       <tbody>
       <% for (const l of leads) { %>
         <% let prods = []; try { prods = JSON.parse(l.produtos_sugeridos || '[]'); } catch {} %>
         <% const nota = notaDe(l); %>
         <tr>
+          <% if (ehAdmin) { %><td class="col-marcar"><input type="checkbox" name="ids" value="<%= l.id %>" aria-label="Marcar <%= l.empresa || l.nome || 'lead' %>"></td><% } %>
           <% if (temNota) { %><td><% if (nota !== null) { %><span class="nota <%= corNota(nota) %>" title="Nota da pesquisa: <%= nota %> de 100"><%= nota %></span><% } %></td><% } %>
           <td>
             <a href="/comercial/<%= l.id %>"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
@@ -111,6 +123,7 @@
       </tbody>
     </table>
     </div>
+    <% if (ehAdmin) { %></form><% } %>
   <% } %>
 </section>
 <% } %>

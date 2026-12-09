@@ -12,7 +12,14 @@
       <% if (lead.responsavel) { %> · responsável: <%= lead.responsavel %><% } %>
     </div>
   </div>
-  <div><a class="botao" href="/comercial">Voltar</a></div>
+  <div class="acoes">
+    <a class="botao" href="/comercial">Voltar</a>
+    <% if (usuario.nivel === 'admin') { %>
+      <form method="post" action="/comercial/<%= lead.id %>/excluir" onsubmit="return confirm('Excluir este lead? Não pode ser desfeito.')">
+        <button type="submit" class="botao perigo">🗑 Excluir lead</button>
+      </form>
+    <% } %>
+  </div>
 </header>
 
 <%
@@ -201,12 +208,4 @@
   <% } %>
 </section>
 
-<% if (usuario.nivel === 'admin') { %>
-<section class="cartao zona-perigo">
-  <h2>Excluir lead</h2>
-  <form method="post" action="/comercial/<%= lead.id %>/excluir" onsubmit="return confirm('Excluir este lead? Não pode ser desfeito.')">
-    <button type="submit" class="botao perigo">Excluir lead</button>
-  </form>
-</section>
-<% } %>
 <%- include('partials/rodape') %>

@@ -7,6 +7,7 @@ const multer = require('multer');
 const XLSX = require('xlsx');
 const { db, dirDados } = require('../db');
 const { requireNivel } = require('../auth');
+const { auditar } = require('../seguranca');
 const { validarSite, sugerirProdutos, ROTULOS_CHECKS } = require('../validador-site');
 const { contatosDasObservacoes, planoPreenchimento, linkWhatsapp, whatsappConfirmado, formatarTelefone, ORIGEM_MANUAL } = require('../contatos-site');
 
@@ -428,10 +429,45 @@ rotas.post('/comercial/:id(\\d+)/converter', requireNivel('equipe'), (req, res, 
   res.redirect(`/clientes/${r.lastInsertRowid}/editar`);
 });
 
+// ---- Exclusão (só administrador) ----
+function excluirLeads(req, ids) {
+  const nomes = [];
+  const buscar = db.prepare('SELECT empresa, nome FROM leads WHERE id = ?');
+  const apagar = db.prepare('DELETE FROM leads WHERE id = ?');
+  db.exec('BEGIN');
+  try {
+    for (const id of ids) {
+      const l = buscar.get(id);
+      if (!l) continue;
+      apagar.run(id);
+      nomes.push(l.empresa || l.nome || `#${id}`);
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  if (nomes.length) {
+    auditar(req, 'excluiu leads', `${nomes.length}: ${nomes.slice(0, 20).join('; ')}${nomes.length > 20 ? '; …' : ''}`.slice(0, 600));
+  }
+  return nomes.length;
+}
+
 rotas.post('/comercial/:id(\\d+)/excluir', requireNivel('admin'), (req, res) => {
-  db.prepare('DELETE FROM leads WHERE id = ?').run(req.params.id);
-  req.session.flash = 'Lead excluído.';
+  const n = excluirLeads(req, [Number(req.params.id)]);
+  req.session.flash = n ? 'Lead excluído.' : 'Lead não encontrado.';
   res.redirect('/comercial');
+});
+
+// Vários de uma vez, marcados na Lista
+rotas.post('/comercial/excluir', requireNivel('admin'), (req, res) => {
+  const ids = [...new Set([].concat(req.body.ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 1000);
+  const voltar = String(req.body.voltar || '');
+  const destino = voltar.startsWith('/comercial') && !voltar.startsWith('//') ? voltar : '/comercial?ver=lista';
+  if (!ids.length) {
+    req.session.flash = 'Marque os leads que quer excluir.';
+    return res.redirect(destino);
+  }
+  const n = excluirLeads(req, ids);
+  req.session.flash = n === 1 ? '1 lead excluído.' : `${n} leads excluídos.`;
+  res.redirect(destino);
 });
 
 module.exports = rotas;

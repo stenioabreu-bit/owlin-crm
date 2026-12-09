@@ -137,3 +137,35 @@ test('ficha: fixo vira "Ligar", e o WhatsApp do site troca o celular não confir
   const l = amb.db.prepare('SELECT whatsapp, whatsapp_origem FROM leads WHERE id = ?').get(cel);
   assert.deepStrictEqual({ ...l }, { whatsapp: '(65) 97777-1111', whatsapp_origem: 'informado manualmente' });
 });
+
+test('administrador exclui um lead pela ficha e vários pela lista; os outros níveis não', async () => {
+  const ids = ['Excluir A', 'Excluir B', 'Excluir C', 'Fica D'].map((e) => novoLead(e, null));
+  const equipe = await amb.logado('equipe@teste.local');
+  assert.doesNotMatch((await equipe.get('/comercial?ver=lista')).texto, /name="ids"/, 'equipe não vê as caixas de marcar');
+  assert.doesNotMatch((await equipe.get(`/comercial/${ids[0]}`)).texto, /Excluir lead/);
+  assert.strictEqual((await equipe.post('/comercial/excluir', { ids: String(ids[0]) })).status, 403);
+  assert.strictEqual((await equipe.post(`/comercial/${ids[0]}/excluir`)).status, 403);
+
+  const admin = await amb.logado('admin@teste.local');
+  assert.match((await admin.get('/comercial?ver=lista')).texto, new RegExp(`name="ids" value="${ids[0]}"`));
+  assert.match((await admin.get(`/comercial/${ids[0]}`)).texto, /Excluir lead/);
+
+  const r = await admin.post(`/comercial/${ids[0]}/excluir`);
+  assert.strictEqual(r.local, '/comercial');
+  // vários: o corpo repete "ids" como um formulário com caixas marcadas
+  const corpo = new URLSearchParams([['ids', String(ids[1])], ['ids', String(ids[2])], ['voltar', '/comercial?ver=lista&q=Excluir']]);
+  const v = await fetch(amb.base + '/comercial/excluir', {
+    method: 'POST', redirect: 'manual',
+    headers: { cookie: admin.cookie(), 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' },
+    body: corpo.toString()
+  });
+  assert.strictEqual(v.headers.get('location'), '/comercial?ver=lista&q=Excluir');
+  const restantes = amb.db.prepare(`SELECT empresa FROM leads WHERE id IN (${ids.join(',')})`).all().map((l) => l.empresa);
+  assert.deepStrictEqual(restantes, ['Fica D']);
+  const log = amb.db.prepare("SELECT detalhe FROM auditoria WHERE acao = 'excluiu leads' ORDER BY id DESC").get();
+  assert.match(log.detalhe, /^2: Excluir B; Excluir C$/);
+
+  // redirecionamento só para dentro do Comercial
+  const fora = await admin.post('/comercial/excluir', { ids: String(ids[3]), voltar: '//site-de-fora.invalid' });
+  assert.strictEqual(fora.local, '/comercial?ver=lista');
+});

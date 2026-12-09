@@ -56,3 +56,23 @@
     }
   });
 })();
+
+// Lista: marcar leads para excluir vários de uma vez (só administrador vê)
+(function () {
+  const form = document.getElementById('excluir-leads');
+  if (!form) return;
+  const todos = document.getElementById('marcar-todos');
+  const caixas = () => [...form.querySelectorAll('input[name=ids]')];
+  const atualizar = () => {
+    const n = caixas().filter((c) => c.checked).length;
+    document.getElementById('botao-excluir').disabled = n === 0;
+    document.getElementById('contagem-selecao').textContent = n
+      ? `${n} lead${n > 1 ? 's' : ''} marcado${n > 1 ? 's' : ''}.`
+      : 'Marque os leads para excluir vários de uma vez.';
+    if (todos) todos.checked = n > 0 && n === caixas().length;
+  };
+  form.addEventListener('change', (e) => {
+    if (e.target === todos) caixas().forEach((c) => { c.checked = todos.checked; });
+    atualizar();
+  });
+})();
