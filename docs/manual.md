@@ -39,6 +39,16 @@ O sistema não envia e-mail; a redefinição é por link:
 
 Exclusões são sempre restritas ao Administrador.
 
+**Perfil no time de vendas** (tela Usuários, coluna "Vendas"), separado do nível:
+
+| Perfil | O que faz no comercial |
+|---|---|
+| SDR | Pede carga, qualifica, tabula e agenda a reunião. Não marca show/no-show nem cadastra o cliente |
+| Vendedor (padrão) | Tudo do SDR e também conduz a reunião e fecha a venda (o cenário atual, híbrido) |
+| Gestor | Vê todas as filas, os lotes e as metas; redistribui leads e edita os motivos de desqualificação. O Administrador também é gestor |
+
+SDR e vendedor veem só a própria fila e a base; lead na fila de outra pessoa abre só para leitura.
+
 ### Telas
 
 #### Agenda do dia
@@ -76,8 +86,19 @@ Visão geral da cobrança (em aberto, atrasado, recebido no mês), contratos man
 5. **Rastreabilidade** — vendedor, data de fechamento, onde está o contrato, e os adendos (renegociação, cross-sell, upsell), cada um com o campo "onde está". O resumo do contratado mostra serviços ativos, palavras-chave e custo por palavra (valor SEO ativo ÷ palavras aprovadas).
 6. **Parcelas** — Em aberto, Paga, Renegociada ou Abonada; toda ação entra no histórico.
 
+#### Comercial: minha fila, cadência e reunião
+Segue as regras do quadro "Owlin: processos em sprints" (Miro), RN-01 a RN-34.
+- **Base comum:** a planilha importada vira um **lote** e os leads entram na base, sem responsável, marcados com quem importou.
+- **Minha fila → Pedir carga:** cada pedido traz até **50 leads** da base, aleatórios ou filtrados por segmento, cidade ou UF. No máximo **150 ativos** por pessoa. Uma nova carga só sai quando **metade da anterior foi tabulada**. Lead carregado e parado **15 dias** sem nenhuma tabulação volta para a base. Pela ficha, um lead da base pode ser pego com **Pegar para minha fila**.
+- **A fila do dia** mostra primeiro o que vence hoje (retornos combinados e a cadência, inclusive atrasados), depois os leads sem tentativa (maior nota primeiro) e os próximos dias.
+- **Registrar tentativa** (ficha, quadro *Contato e cadência*): canal + resultado. *Sem contato* sugere a próxima data pela cadência **D1, D2, D4, D7, D10, D14, D17, D21**; na **8ª sem contato** o lead vai para a reciclagem e volta para a base em **6 meses** (o mesmo vale para *Não quer agora*). *Pediu retorno* pede a data e o lead aparece na fila nesse dia. *Agendou reunião* pede dia e hora e cria a reunião. *Impeditivo* é perda definitiva (não volta para a base).
+- **Desqualificar:** caixas de seleção com os motivos (o gestor edita a lista em Minha fila) e um campo "outro". **"Sem dinheiro para pagar" não desqualifica**: vira follow-up em 30 dias.
+- **Reunião:** agende na ficha (dia, hora, duração e o link do Meet, se já tiver). **Convite no Google Agenda** abre o evento preenchido: adicione o Google Meet e salve para enviar o convite. A reunião aparece na Agenda do dia, no Painel e na checagem de conflito do PDF Builder. Depois dela: **No-show** (conta, sem limite de remarcações) ou **Aconteceu: show é venda**, que cadastra o cliente com o **dossiê de venda** (vendedor, contatos, sócios, CNPJ, dores da validação, produtos indicados, tentativas, no-shows e as promessas feitas) nas observações e no histórico de interações.
+- **Painel de vendas:** tentativas, ligações, contatos, agendamentos, shows, no-shows, conversão da reunião, ciclo de venda, ticket médio, horas trabalhadas, horas por carga e tempo por lead, por hoje, semana ou mês, com a barra da meta de agendamentos. Meta de referência: 3 por dia e 15 por semana por pessoa; o gestor muda a da equipe ou dá uma meta própria a alguém. SDR e vendedor veem os próprios números e os da equipe.
+- **Expediente:** na barra lateral, **Iniciar / Pausar / Retomar / Encerrar** mede as horas de trabalho (sessão esquecida aberta fecha sozinha em 12 h). O tempo por lead é medido de abrir a ficha até registrar a tentativa.
+
 #### Comercial: funil de leads
-O caminho do lead até virar cliente, no estilo do Odoo CRM: **Novo → Validado → Em contato → Proposta → Ganho** (ou Perdido).
+O caminho do lead até virar cliente, no estilo do Odoo CRM: **Novo → Validado → Em contato → Proposta → Ganho** (ou Perdido). No topo, **Todos / Meus / Na base** filtra de quem são os leads.
 - **Funil** (tela padrão): uma coluna por etapa, com os leads de maior nota da pesquisa em cima. Arraste o cartão para mudar de etapa; soltar em *Ganho* oferece cadastrar o lead como cliente na hora. **Lista** mostra a tabela com filtros.
 - **Ficha do lead:** a barra de etapas no topo e o quadro **Próximo passo** dizem o que fazer e trazem o botão certo: validar o site, chamar no WhatsApp, "Fiz o contato", **Montar apresentação** (abre o PDF Builder já com empresa, segmento e cidade), "Enviei a proposta" e **Fechou: cadastrar como cliente**.
 - **WhatsApp:** o lead tem um campo próprio de WhatsApp, com a origem: *divulgado no site* (a empresa publica o número), *celular, não confirmado* ou *informado manualmente*. O botão **Chamar no WhatsApp** só aparece para número que pode ter WhatsApp (celular, ou fixo divulgado pela própria empresa); para telefone fixo ou 0800 aparece **Ligar**. **Validar site agora** procura o WhatsApp no site e troca um número não confirmado pelo que a empresa divulga; o que a equipe digitou na ficha não é trocado.
@@ -86,7 +107,7 @@ O caminho do lead até virar cliente, no estilo do Odoo CRM: **Novo → Validado
 - **Assinatura e capa (PDF Builder):** o PDF é assinado por quem está logado e gera o PDF (primeiro e último nome do usuário do CRM). Na capa sai "Preparado para Nome · Empresa · Segmento · Cidade"; cargo e data saíram. Fotos, nomes, cargos e a frase de cada pessoa da equipe ficam em **PDF Builder → Biblioteca → Equipe** (só administrador).
 - **Horários da reunião (PDF Builder, página 11):** cada opção tem calendário e hora. O CRM mostra as suas reuniões agendadas naquele dia, avisa se o horário bate com alguma delas (ou se a data já passou, cai no fim de semana ou repete a outra opção) e sugere os horários livres entre 8h e 18h. No PDF sai no formato "Terça, 15/12 às 18h". O "Como responder" em branco usa o texto padrão: "Basta me enviar uma mensagem com a melhor opção da sua agenda e marcamos uma reunião."
 - **Excluir (só Administrador):** na ficha, o botão **Excluir lead** fica no topo. Para vários de uma vez, abra a **Lista**, filtre se quiser (ex.: status Novo), marque as caixas (a do cabeçalho marca todos da lista) e clique em **Excluir marcados**. Não dá para desfazer; cada exclusão fica registrada nos Logs.
-- **Importar planilha:** a planilha da Pesquisa de Leads é reconhecida sozinha (nota, análise, CNPJ e o resto vão para as observações). Outras planilhas vêm com as colunas sugeridas. Duplicados (mesmo e-mail, telefone ou site) não entram.
+- **Importar planilha:** a planilha da Pesquisa de Leads é reconhecida sozinha (nota, análise, CNPJ e o resto vão para as observações). Outras planilhas vêm com as colunas sugeridas. Duplicados (mesmo e-mail, telefone ou site) não entram. Tudo entra na base como um lote; o gestor acompanha cada lote (tratados, não tratados, perdidos) em Minha fila.
 
 #### Tarefas
 Kanban Criada → Em andamento → Finalizada, com prioridade, prazo, cliente e responsável.

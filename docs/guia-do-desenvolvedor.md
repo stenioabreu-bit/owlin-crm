@@ -54,11 +54,15 @@ JavaScript puro em Node.js, renderizado no servidor, sem etapa de build:
 ```
 server.js              Entrada: middlewares, rótulos usados nas telas (app.locals) e montagem das rotas
 src/db.js              Abre o banco, cria as tabelas e aplica migrações
-src/auth.js            Sessões, requireLogin e requireNivel
+src/auth.js            Sessões, requireLogin, requireNivel e as regras de perfil de vendas (ehGestor, podeFechar,
+                       requireGestor, requireDonoDoLead: lead de outra pessoa só o dono ou o gestor altera)
 src/seguranca.js       2FA (TOTP), limite de tentativas, cabeçalhos, CSRF, redefinição de senha e auditoria
 src/cofre.js           Criptografia das credenciais de integração
 src/util.js            Regras: Health Score, tentativas sem resposta, parseMoeda
 src/validador-site.js  Varredura do site dos leads e regras de produto sugerido
+src/fila.js            Fila do time de vendas: base, cargas, tentativas, cadência, reciclagem, desqualificação,
+                       reunião (show/no-show) e conversão com dossiê. Constantes no topo (CARGA, MAX_ATIVOS...)
+src/vendas.js          Painel de vendas (indicadores por período), metas e contador de horas do expediente
 src/rotas/*.js         Um arquivo por módulo (clientes, financeiro, comercial...)
 src/rotas/pdf-builder.js  PDF Builder: API JSON + tela própria em /pdf-builder (CSP libera só as fontes do Google)
 src/pdf-builder/       Motor das apresentações (motor.js, estilo.css), a tela (publico/, JS puro) e do-lead.js
@@ -73,6 +77,8 @@ docs/                  Manual e este guia
 Fluxo de uma requisição: navegador → rota em `src/rotas/` → consulta ou gravação via `db.prepare(...)` → `res.render('tela', dados)` → HTML pronto.
 
 O PDF Builder é a exceção: uma tela em JS puro (`src/pdf-builder/publico/app.js`) que conversa com `/pdf-builder/api/*` em JSON. Os dados dele são arquivos YAML em `data/apresentacoes/` (biblioteca + empresas), não tabelas. O PDF é gerado pelo Playwright: no Windows usa o Edge do computador; na Railway, o Chromium instalado no Dockerfile. A biblioteca real não vai para o repositório (é público): os testes montam uma fictícia.
+
+As regras do comercial vêm do quadro do Miro "Owlin: processos em sprints" (documento "Regras de negócio: time de vendas", RN-01 a RN-34). Os comentários citam o número da regra. `fila.aplicarRegras()` roda ao abrir a fila, ao pedir carga e de hora em hora (lead parado 15 dias volta para a base; reciclagem vencida volta como novo).
 
 Os nomes no código estão em português (rotas, variáveis, tabelas, colunas). Mantenha o padrão.
 
