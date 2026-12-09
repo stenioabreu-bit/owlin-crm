@@ -197,8 +197,12 @@ api.get('/agenda', (req, res) => {
     SELECT r.horario, r.duracao_min, r.titulo, c.nome AS cliente
     FROM reunioes r LEFT JOIN clientes c ON c.id = r.cliente_id
     WHERE r.data = ? AND r.status = 'agendado' AND r.usuario_id = ?
-    ORDER BY r.horario IS NULL, r.horario
-  `).all(data, req.session.usuario.id);
+    UNION ALL
+    SELECT r.horario, r.duracao_min, 'Reunião de venda' AS titulo, COALESCE(l.empresa, l.nome) AS cliente
+    FROM reunioes_lead r JOIN leads l ON l.id = r.lead_id
+    WHERE r.data = ? AND r.status = 'agendada' AND r.usuario_id = ?
+    ORDER BY 1
+  `).all(data, req.session.usuario.id, data, req.session.usuario.id);
   res.set('Cache-Control', 'no-store').json({ data, reunioes });
 });
 

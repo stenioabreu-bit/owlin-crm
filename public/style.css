@@ -425,3 +425,10 @@ details.desqualificar summary { cursor: pointer; color: var(--perigo); font-weig
 .badge.resultado-nao_agora { background: var(--f-aviso); color: var(--aviso); }
 .badge.resultado-impeditivo { background: var(--f-perigo); color: var(--perigo); }
 form.tabular { margin-bottom: 14px; }
+.reuniao-lead { border: 1px solid var(--borda); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.reuniao-lead .acoes { margin-top: 10px; }
+.reuniao-lead .show-venda { margin-top: 10px; }
+.badge.reuniao-agendada { background: var(--f-azul); color: var(--azul); }
+.badge.reuniao-show { background: var(--f-ok); color: var(--ok); }
+.badge.reuniao-no_show { background: var(--f-aviso); color: var(--aviso); }
+.badge.reuniao-cancelada { background: var(--f-neutro); color: var(--texto-suave); }

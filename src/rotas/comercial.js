@@ -363,7 +363,7 @@ rotas.get('/comercial/:id(\\d+)', (req, res, next) => {
   res.render('lead-ficha', {
     titulo: lead.empresa || lead.nome || 'Lead', ativo: 'comercial',
     lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD, apresentacao, problemasPrevistos, bibliotecaPronta,
-    tentativas: fila.historico(lead.id), cad: fila.cadencia(lead), motivos: fila.motivosAtivos(), F: fila,
+    tentativas: fila.historico(lead.id), cad: fila.cadencia(lead), reunioes: fila.reunioesDoLead(lead.id), motivos: fila.motivosAtivos(), F: fila,
     importadoPor: lead.importado_por ? (db.prepare('SELECT nome FROM usuarios WHERE id = ?').get(lead.importado_por) || {}).nome : null
   });
 });
@@ -440,15 +440,10 @@ rotas.post('/comercial/:id(\\d+)/converter', requireNivel('equipe'), (req, res, 
     req.session.flash = 'Este lead já foi convertido em cliente.';
     return res.redirect(`/comercial/${lead.id}`);
   }
-  const r = db.prepare(`
-    INSERT INTO clientes (nome, contato_nome, telefone, email, site, segmento, cidade, estado, observacoes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(lead.empresa || lead.nome, lead.nome, lead.telefone || lead.whatsapp, lead.email, lead.site, lead.segmento,
-    lead.cidade, lead.estado, lead.origem ? 'Origem do lead: ' + lead.origem : null);
-  db.prepare("UPDATE leads SET cliente_id = ?, status = 'ganho', atualizado_em = datetime('now','localtime') WHERE id = ?")
-    .run(r.lastInsertRowid, lead.id);
-  req.session.flash = 'Lead convertido em cliente. Complete o cadastro (contrato assinado, vencimento).';
-  res.redirect(`/clientes/${r.lastInsertRowid}/editar`);
+  // Os dados do lead e o dossiê de venda passam para a ficha do cliente (RN-26, RN-27)
+  const { clienteId } = fila.converterEmCliente(lead, req.session.usuario.id, { promessas: req.body.promessas });
+  req.session.flash = 'Lead convertido em cliente, com o dossiê de venda nas observações. Complete o cadastro (contrato assinado, vencimento).';
+  res.redirect(`/clientes/${clienteId}/editar`);
 });
 
 // ---- Apresentação (PDF Builder) do lead ----

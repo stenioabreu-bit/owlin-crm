@@ -72,7 +72,8 @@
   <% } else if (lead.status === 'em_contato') { %>
     <p>Em conversa. Monte a apresentação (ela já vem com o diagnóstico deste lead), gere o PDF e envie a proposta.</p>
   <% } else if (lead.status === 'proposta') { %>
-    <p>Proposta enviada. Acompanhe até fechar.</p>
+    <% const prox = reunioes.find((r) => r.status === 'agendada'); %>
+    <p><%= prox ? `Reunião marcada para ${prox.data.split('-').reverse().join('/')} às ${prox.horario}.` : 'Proposta enviada.' %> Show é venda: depois da reunião, marque <strong>Aconteceu</strong> (vira cliente com o dossiê) ou <strong>No-show</strong> e remarque.</p>
   <% } else if (lead.status === 'ganho') { %>
     <p><%= lead.cliente_id ? 'Negócio fechado e cliente cadastrado.' : 'Negócio fechado. Falta cadastrar como cliente.' %></p>
   <% } else { %>
@@ -174,6 +175,51 @@
       <button type="submit" class="botao perigo">Desqualificar</button>
     </form>
   </details>
+  <% } %>
+</section>
+
+<section class="cartao" id="reunioes">
+  <h2>Reunião</h2>
+  <% const nNoShow = reunioes.filter((r) => r.status === 'no_show').length; %>
+  <% if (reunioes.length) { %>
+    <% for (const r of reunioes) { %>
+      <div class="reuniao-lead status-<%= r.status %>">
+        <div>
+          <strong><%= r.data.split('-').reverse().join('/') %> às <%= r.horario %></strong>
+          <span class="mini">· <%= r.duracao_min %> min · <%= r.quem || '—' %></span>
+          <span class="badge reuniao-<%= r.status %>"><%= { agendada: 'Agendada', show: 'Aconteceu', no_show: 'No-show', cancelada: 'Cancelada' }[r.status] %></span>
+          <% if (r.link) { %><div class="mini">Link: <a href="<%= r.link %>" target="_blank" rel="noopener noreferrer"><%= r.link %></a></div><% } %>
+          <% if (r.observacao) { %><div class="mini"><%= r.observacao %></div><% } %>
+        </div>
+        <% if (r.status === 'agendada' && podeEditar) { %>
+          <div class="acoes">
+            <a class="botao" href="<%= F.linkGoogleAgenda(lead, r) %>" target="_blank" rel="noopener">📅 Convite no Google Agenda</a>
+            <form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" onsubmit="return confirm('Registrar no-show? Depois, remarque.')"><input type="hidden" name="acao" value="no_show"><button type="submit" class="botao">No-show</button></form>
+            <form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" onsubmit="return confirm('Cancelar esta reunião?')"><input type="hidden" name="acao" value="cancelar"><button type="submit" class="botao perigo">Cancelar</button></form>
+          </div>
+          <form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" class="formulario show-venda">
+            <input type="hidden" name="acao" value="show">
+            <label>Promessas feitas e combinados <span class="mini">(vão para o dossiê do cliente)</span><textarea name="promessas" rows="2" placeholder="Escopo, prazo, preço, descontos, o que foi prometido…"></textarea></label>
+            <button type="submit" class="botao primario">🎉 Aconteceu: show é venda, cadastrar cliente</button>
+          </form>
+        <% } %>
+      </div>
+    <% } %>
+    <% if (nNoShow) { %><p class="mini">No-shows deste lead: <%= nNoShow %>. Não há limite de reagendamentos.</p><% } %>
+  <% } else { %>
+    <p class="vazio">Nenhuma reunião marcada. Ao tabular "Agendou reunião", ela aparece aqui.</p>
+  <% } %>
+  <% if (podeEditar && ['validado', 'em_contato', 'proposta'].includes(lead.status) && !reunioes.some((r) => r.status === 'agendada')) { %>
+  <form method="post" action="/comercial/<%= lead.id %>/reuniao" class="formulario">
+    <div class="grade-form">
+      <label>Dia<input type="date" name="data" required></label>
+      <label>Hora<input type="time" name="hora" step="900" required></label>
+      <label>Duração<select name="duracao"><% for (const d of F.DURACOES) { %><option value="<%= d %>" <%= d === 60 ? 'selected' : '' %>><%= d %> min</option><% } %></select></label>
+      <label>Link do Meet <span class="mini">(opcional)</span><input type="url" name="link" placeholder="https://meet.google.com/…"></label>
+    </div>
+    <button type="submit" class="botao primario"><%= nNoShow ? 'Remarcar reunião' : 'Agendar reunião' %></button>
+    <span class="mini">Depois de agendar, use "Convite no Google Agenda": o evento abre preenchido; adicione o Google Meet e salve para enviar o convite.</span>
+  </form>
   <% } %>
 </section>
 

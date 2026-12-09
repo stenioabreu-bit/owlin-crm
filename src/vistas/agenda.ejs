@@ -16,8 +16,8 @@
       <% for (const r of reunioesHoje) { %>
         <tr>
           <td><strong><%= r.horario || '—' %></strong></td>
-          <td><a href="/clientes/<%= r.cliente_id %>#reunioes"><%= r.cliente %></a><div class="mini"><%= r.titulo %></div></td>
-          <td><span class="badge"><%= TIPOS_REUNIAO[r.tipo] %></span></td>
+          <td><a href="<%= r.href || '/clientes/' + r.cliente_id + '#reunioes' %>"><%= r.cliente %></a><div class="mini"><%= r.titulo %></div></td>
+          <td><span class="badge"><%= TIPOS_REUNIAO[r.tipo] || 'Venda (lead)' %></span></td>
           <td><%= r.responsavel || '—' %></td>
         </tr>
       <% } %>

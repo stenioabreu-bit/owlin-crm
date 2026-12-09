@@ -400,6 +400,20 @@ CREATE TABLE IF NOT EXISTS motivos_desqualificacao (
   nome TEXT NOT NULL UNIQUE,
   ativo INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS reunioes_lead (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  data TEXT NOT NULL,
+  horario TEXT,
+  duracao_min INTEGER NOT NULL DEFAULT 60,
+  link TEXT,
+  status TEXT NOT NULL DEFAULT 'agendada' CHECK (status IN ('agendada','show','no_show','cancelada')),
+  observacao TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  atualizado_em TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reunioes_lead_data ON reunioes_lead(data);
 CREATE INDEX IF NOT EXISTS idx_tentativas_lead ON tentativas_contato(lead_id);
 CREATE INDEX IF NOT EXISTS idx_carga_leads_lead ON carga_leads(lead_id);
 `);

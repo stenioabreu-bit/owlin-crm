@@ -72,6 +72,24 @@ rotas.post('/comercial/:id(\\d+)/devolver', requireNivel('admin'), leadOu404, (r
   res.redirect(`/comercial/${req.lead.id}`);
 });
 
+// Reunião com o lead (RN-22 a RN-25)
+rotas.post('/comercial/:id(\\d+)/reuniao',requireNivel('equipe'), leadOu404, (req, res) => {
+  const r = fila.agendarReuniao(req.lead, req.session.usuario.id, {
+    data: req.body.data, hora: req.body.hora, duracao: req.body.duracao, link: req.body.link, observacao: String(req.body.observacao || '').trim().slice(0, 500)
+  });
+  req.session.flash = r.ok ? r.msg : r.erro;
+  res.redirect(`/comercial/${req.lead.id}#reunioes`);
+});
+
+rotas.post('/comercial/:id(\\d+)/reuniao/:rid(\\d+)',requireNivel('equipe'), leadOu404, (req, res, next) => {
+  const reuniao = db.prepare('SELECT * FROM reunioes_lead WHERE id = ? AND lead_id = ?').get(req.params.rid, req.lead.id);
+  if (!reuniao) return next();
+  const r = fila.marcarReuniao(reuniao, req.lead, req.session.usuario.id, req.body.acao, { promessas: req.body.promessas });
+  if (r.ok && req.body.acao === 'show') auditar(req, 'converteu lead em cliente (show)', req.lead.empresa || req.lead.nome || `#${req.lead.id}`);
+  req.session.flash = r.ok ? r.msg : r.erro;
+  res.redirect(r.clienteId ? `/clientes/${r.clienteId}/editar` : `/comercial/${req.lead.id}#reunioes`);
+});
+
 // RN-14: lista de motivos editável pelo gestor
 rotas.post('/comercial/fila/motivos', requireNivel('admin'), (req, res) => {
   const nome = String(req.body.nome || '').trim().slice(0, 60);

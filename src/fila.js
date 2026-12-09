@@ -143,6 +143,7 @@ function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno }
   if (!RESULTADOS[resultado]) return { ok: false, erro: 'Escolha o resultado do contato.' };
   const retornoEm = dataHoraValida(retorno);
   if (resultado === 'pediu_retorno' && !retornoEm) return { ok: false, erro: 'Informe a data do retorno combinado.' };
+  if (resultado === 'agendou' && !(retornoEm && retornoEm.length > 10)) return { ok: false, erro: 'Informe o dia e a hora da reunião.' };
   const obs = String(observacao || '').trim().slice(0, 1000) || null;
 
   const t = agora();
@@ -177,9 +178,8 @@ function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno }
     return { ok: true, msg: `Lead foi para a reciclagem: volta para a base em ${MESES_RECICLAGEM} meses.` };
   }
   if (resultado === 'agendou') {
-    db.prepare(`UPDATE leads SET status = 'proposta', motivo_perda = NULL, reciclar_em = NULL, proxima_tentativa_em = ?
-      WHERE id = ? AND status IN ${EM_ATIVOS}`).run(retornoEm, lead.id);
-    return { ok: true, msg: 'Reunião agendada. Lead em "Proposta": na reunião, show é venda.' };
+    const r = agendarReuniao(lead, uid, { data: retornoEm.slice(0, 10), hora: retornoEm.slice(11, 16), observacao: obs });
+    return r.ok ? { ok: true, msg: r.msg } : r;
   }
   // impeditivo: perda definitiva, não volta para a base (RN-15)
   db.prepare(`UPDATE leads SET status = 'perdido', motivo_perda = ?, reciclar_em = NULL, proxima_tentativa_em = NULL WHERE id = ?`)
@@ -280,6 +280,123 @@ function anotarTentativa(leadId, uid, canal, resultado, observacao) {
     .run(t, t, uid, leadId);
 }
 
+// ---- Reunião (RN-22 a RN-25) ----
+const DURACOES = [30, 45, 60, 90];
+const reunioesDoLead = (leadId) => db.prepare(`SELECT r.*, u.nome AS quem FROM reunioes_lead r LEFT JOIN usuarios u ON u.id = r.usuario_id
+  WHERE r.lead_id = ? ORDER BY r.data DESC, r.horario DESC`).all(leadId);
+const noShows = (leadId) => db.prepare("SELECT COUNT(*) AS n FROM reunioes_lead WHERE lead_id = ? AND status = 'no_show'").get(leadId).n;
+const linkValido = (v) => { const s = String(v || '').trim(); return /^https:\/\/[^\s<>"]+$/.test(s) ? s.slice(0, 300) : null; };
+
+// Conflito com outra reunião do mesmo vendedor (de lead ou de cliente) no mesmo horário
+function conflito(uid, data, hora, duracao, ignorarId) {
+  const min = (h) => { const [a, b] = String(h || '').split(':').map(Number); return a * 60 + (b || 0); };
+  const ini = min(hora), fim = ini + duracao;
+  const outras = [
+    ...db.prepare("SELECT id, horario, duracao_min FROM reunioes_lead WHERE usuario_id = ? AND data = ? AND status = 'agendada' AND id != ?").all(uid, data, ignorarId || 0),
+    ...db.prepare("SELECT 0 AS id, horario, COALESCE(duracao_min, 60) AS duracao_min FROM reunioes WHERE usuario_id = ? AND data = ? AND status = 'agendado'").all(uid, data)
+  ].filter((r) => r.horario);
+  return outras.find((r) => min(r.horario) < fim && ini < min(r.horario) + r.duracao_min) || null;
+}
+
+function agendarReuniao(lead, uid, { data, hora, duracao, link, observacao }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || '')) || !/^\d{2}:\d{2}$/.test(String(hora || ''))) return { ok: false, erro: 'Informe o dia e a hora da reunião.' };
+  const dur = DURACOES.includes(Number(duracao)) ? Number(duracao) : 60;
+  const choque = conflito(uid, data, hora, dur);
+  db.prepare(`INSERT INTO reunioes_lead (lead_id, usuario_id, data, horario, duracao_min, link, observacao) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(lead.id, uid, data, hora, dur, linkValido(link), observacao || null);
+  db.prepare(`UPDATE leads SET status = 'proposta', motivo_perda = NULL, reciclar_em = NULL, proxima_tentativa_em = ?,
+    responsavel_id = COALESCE(responsavel_id, ?), atualizado_em = datetime('now','localtime')
+    WHERE id = ? AND status IN ${EM_ATIVOS}`).run(`${data} ${hora}`, uid, lead.id);
+  const quando = `${data.split('-').reverse().join('/')} às ${hora}`;
+  return { ok: true, msg: `Reunião agendada para ${quando}. Envie o convite pelo Google Agenda (botão na ficha).` + (choque ? ` Atenção: você já tem outra reunião às ${choque.horario} nesse dia.` : '') };
+}
+
+// Convite do Google Agenda já preenchido (o vendedor só adiciona o Meet e os convidados)
+function linkGoogleAgenda(lead, r) {
+  const [a, m, d] = r.data.split('-'); const [h, mi] = (r.horario || '09:00').split(':').map(Number);
+  const ini = new Date(Date.UTC(+a, +m - 1, +d, h, mi));
+  const fim = new Date(ini.getTime() + r.duracao_min * 60000);
+  const f = (x) => x.toISOString().slice(0, 19).replace(/[-:]/g, '');
+  const p = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `Reunião OWLIN · ${lead.empresa || lead.nome || 'lead'}`,
+    dates: `${f(ini)}/${f(fim)}`,
+    ctz: 'America/Sao_Paulo',
+    details: ['Reunião de apresentação da OWLIN.', r.link ? `Link: ${r.link}` : 'Adicione a videoconferência do Google Meet antes de salvar.'].join('\n')
+  });
+  if (lead.email) p.set('add', lead.email);
+  return 'https://calendar.google.com/calendar/render?' + p.toString();
+}
+
+// Show é venda (RN-24) → vira cliente com o dossiê; no-show conta e pede reagendamento (RN-25)
+function marcarReuniao(reuniao, lead, uid, acao, { promessas } = {}) {
+  if (reuniao.status !== 'agendada') return { ok: false, erro: 'Esta reunião já foi encerrada.' };
+  if (acao === 'cancelar') {
+    db.prepare("UPDATE reunioes_lead SET status = 'cancelada', atualizado_em = datetime('now','localtime') WHERE id = ?").run(reuniao.id);
+    return { ok: true, msg: 'Reunião cancelada.' };
+  }
+  if (acao === 'no_show') {
+    db.prepare("UPDATE reunioes_lead SET status = 'no_show', atualizado_em = datetime('now','localtime') WHERE id = ?").run(reuniao.id);
+    db.prepare("UPDATE leads SET proxima_tentativa_em = date('now','localtime'), atualizado_em = datetime('now','localtime') WHERE id = ?").run(lead.id);
+    const n = noShows(lead.id);
+    return { ok: true, msg: `No-show registrado (${n}º deste lead). Remarque: não há limite de reagendamentos.` };
+  }
+  if (acao === 'show') {
+    db.prepare("UPDATE reunioes_lead SET status = 'show', observacao = COALESCE(?, observacao), atualizado_em = datetime('now','localtime') WHERE id = ?")
+      .run(String(promessas || '').trim().slice(0, 2000) || null, reuniao.id);
+    const c = converterEmCliente(lead, uid, { promessas });
+    return { ok: true, msg: 'Show é venda! Lead convertido em cliente, com o dossiê de venda. Complete o cadastro (contrato, vencimento).', clienteId: c.clienteId };
+  }
+  return { ok: false, erro: 'Ação inválida.' };
+}
+
+// ---- Conversão com dossiê (RN-26, RN-27) ----
+function linhaObs(obs, rotulo) { const m = new RegExp('^' + rotulo + ': (.+)$', 'mi').exec(obs || ''); return m ? m[1].trim() : null; }
+
+function dossie(lead, promessas) {
+  let validacao = null, produtos = [];
+  try { validacao = lead.validacao ? JSON.parse(lead.validacao) : null; } catch {}
+  try { produtos = lead.produtos_sugeridos ? JSON.parse(lead.produtos_sugeridos) : []; } catch {}
+  const { ROTULOS_CHECKS } = require('./validador-site');
+  const falhas = validacao && validacao.checks ? Object.entries(validacao.checks).filter(([, c]) => c.ok === false).map(([k]) => ROTULOS_CHECKS[k] || k) : [];
+  const vendedor = lead.responsavel_id ? (db.prepare('SELECT nome FROM usuarios WHERE id = ?').get(lead.responsavel_id) || {}).nome : null;
+  const tent = db.prepare('SELECT COUNT(*) AS n FROM tentativas_contato WHERE lead_id = ?').get(lead.id).n;
+  const linhas = [
+    '— Dossiê de venda —',
+    vendedor && `Vendedor: ${vendedor}`,
+    lead.origem && `Origem: ${lead.origem}`,
+    linhaObs(lead.observacoes, 'Nota') && `Nota da pesquisa: ${linhaObs(lead.observacoes, 'Nota')}`,
+    `Contatos: ${[lead.nome, lead.whatsapp && 'WhatsApp ' + lead.whatsapp, lead.telefone, lead.email].filter(Boolean).join(' · ') || '—'}`,
+    linhaObs(lead.observacoes, 'Sócios') && `Sócios: ${linhaObs(lead.observacoes, 'Sócios')}`,
+    [lead.instagram, lead.facebook, lead.linkedin].some(Boolean) && `Redes: ${[lead.instagram, lead.facebook, lead.linkedin].filter(Boolean).join(' · ')}`,
+    falhas.length && `Dores (validação do site): ${falhas.join(', ')}`,
+    produtos.length && `Produtos indicados: ${produtos.map((p) => p.produto).join(', ')}`,
+    linhaObs(lead.observacoes, 'Problemas') && `Problemas da pesquisa: ${linhaObs(lead.observacoes, 'Problemas')}`,
+    `Tentativas até a venda: ${tent}${noShows(lead.id) ? ` · no-shows: ${noShows(lead.id)}` : ''}`,
+    `Promessas feitas: ${String(promessas || '').trim() || '(não registradas)'}`
+  ];
+  return linhas.filter(Boolean).join('\n');
+}
+
+function converterEmCliente(lead, uid, { promessas } = {}) {
+  if (lead.cliente_id) return { clienteId: lead.cliente_id, jaEra: true };
+  const vendedor = lead.responsavel_id ? (db.prepare('SELECT nome FROM usuarios WHERE id = ?').get(lead.responsavel_id) || {}).nome : null;
+  const cnpj = linhaObs(lead.observacoes, 'CNPJ');
+  const razao = linhaObs(lead.observacoes, 'Razão social');
+  const texto = dossie(lead, promessas);
+  const r = db.prepare(`
+    INSERT INTO clientes (nome, razao_social, cnpj, contato_nome, telefone, email, site, segmento, cidade, estado, observacoes, vendedor)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(lead.empresa || lead.nome, razao, cnpj, lead.nome, lead.whatsapp || lead.telefone, lead.email, lead.site, lead.segmento,
+    lead.cidade, lead.estado, texto, vendedor);
+  const hoje = db.prepare("SELECT date('now','localtime') AS d").get().d;
+  db.prepare("INSERT INTO interacoes (cliente_id, usuario_id, data, tipo, titulo, conteudo) VALUES (?, ?, ?, 'reuniao', ?, ?)")
+    .run(r.lastInsertRowid, uid, hoje, 'Venda fechada (handoff do comercial)', texto);
+  db.prepare("UPDATE leads SET cliente_id = ?, status = 'ganho', motivo_perda = NULL, proxima_tentativa_em = NULL, atualizado_em = datetime('now','localtime') WHERE id = ?")
+    .run(r.lastInsertRowid, lead.id);
+  return { clienteId: r.lastInsertRowid };
+}
+
 let relogio = null;
 function iniciarRelogio() {
   if (relogio) return;
@@ -291,5 +408,5 @@ function iniciarRelogio() {
 module.exports = {
   CARGA, MAX_ATIVOS, DIAS_SEM_TABULAR, TENTATIVAS_CICLO, MESES_RECICLAGEM, CADENCIA, CANAIS, RESULTADOS, SEM_DINHEIRO,
   aplicarRegras, ativosDe, ultimaCarga, bloqueioCarga, pedirCarga, pegarLead, naBase, cadencia, registrarTentativa,
-  motivosAtivos, desqualificar, filaDe, resumoEquipe, resumoLotes, opcoesFiltro, historico, anotarTentativa, iniciarRelogio
+  motivosAtivos, desqualificar, DURACOES, reunioesDoLead, noShows, agendarReuniao, linkGoogleAgenda, marcarReuniao, converterEmCliente, dossie, conflito, filaDe, resumoEquipe, resumoLotes, opcoesFiltro, historico, anotarTentativa, iniciarRelogio
 };

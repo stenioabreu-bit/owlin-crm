@@ -53,6 +53,13 @@ rotas.get('/agenda', (req, res) => {
     WHERE r.status = 'agendado' AND r.data = date('now', 'localtime')
     ORDER BY r.horario
   `).all();
+  // Reuniões de venda com leads (show é venda)
+  for (const r of db.prepare(`
+    SELECT r.*, COALESCE(l.empresa, l.nome) AS cliente, u.nome AS responsavel, l.id AS lead_id
+    FROM reunioes_lead r JOIN leads l ON l.id = r.lead_id LEFT JOIN usuarios u ON u.id = r.usuario_id
+    WHERE r.status = 'agendada' AND r.data = date('now', 'localtime')
+  `).all()) reunioesHoje.push({ ...r, tipo: 'venda', titulo: 'Reunião de venda', href: `/comercial/${r.lead_id}#reunioes` });
+  reunioesHoje.sort((a, b) => String(a.horario || '').localeCompare(String(b.horario || '')));
 
   // Clientes ativos sem contato há 30+ dias (ou sem nenhum contato)
   const semContato = db.prepare(`

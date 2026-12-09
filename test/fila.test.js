@@ -187,3 +187,53 @@ test('fila mostra os de hoje primeiro; pegar da base pela ficha; filtro Meus/Na 
   assert.match(meusL, /Empresa Fictícia 0/);
   assert.doesNotMatch(meusL, /Empresa Fictícia 2/);
 });
+
+test('reunião: agendar pela tabulação, no-show conta, show é venda e o cliente leva o dossiê', async () => {
+  limpar();
+  amb.db.prepare('DELETE FROM reunioes_lead').run();
+  amb.db.prepare("INSERT INTO leads (empresa, nome, whatsapp, email, observacoes, status, responsavel_id) VALUES ('Reunião Fictícia', 'Ana Teste', '(11) 98888-0000', 'ana@ficticia.invalid', ?, 'em_contato', ?)")
+    .run('Nota: 88\nSócios: ANA TESTE (Sócio)\nCNPJ: 00.000.000/0001-00', amb.ids.equipe);
+  const id = amb.db.prepare("SELECT id FROM leads WHERE empresa = 'Reunião Fictícia'").get().id;
+  const n = await amb.logado('equipe@teste.local');
+
+  // "Agendou" sem hora não registra
+  await n.post(`/comercial/${id}/tentativa`, { canal: 'whatsapp', resultado: 'agendou', retorno: '2026-12-18' });
+  assert.strictEqual(amb.db.prepare('SELECT COUNT(*) AS n FROM reunioes_lead').get().n, 0);
+  await n.post(`/comercial/${id}/tentativa`, { canal: 'whatsapp', resultado: 'agendou', retorno: '2026-12-18T15:00' });
+  let r = amb.db.prepare('SELECT * FROM reunioes_lead WHERE lead_id = ?').get(id);
+  assert.deepStrictEqual([r.data, r.horario, r.status], ['2026-12-18', '15:00', 'agendada']);
+  assert.strictEqual(amb.db.prepare('SELECT status FROM leads WHERE id = ?').get(id).status, 'proposta');
+
+  let ficha = (await n.get(`/comercial/${id}`)).texto;
+  assert.match(ficha, /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/);
+  assert.match(ficha, /dates=20261218T150000%2F20261218T160000/);
+
+  // Conflito: o PDF Builder vê a reunião do lead na agenda do vendedor
+  const ag = await fetch(`${amb.base}/pdf-builder/api/agenda?data=2026-12-18`, { headers: { cookie: n.cookie() } }).then((x) => x.json());
+  assert.ok(ag.reunioes.some((x) => x.horario === '15:00' && x.cliente === 'Reunião Fictícia'));
+
+  // No-show e remarcação
+  await n.post(`/comercial/${id}/reuniao/${r.id}`, { acao: 'no_show' });
+  assert.strictEqual(amb.db.prepare('SELECT status FROM reunioes_lead WHERE id = ?').get(r.id).status, 'no_show');
+  ficha = (await n.get(`/comercial/${id}`)).texto;
+  assert.match(ficha, /No-shows deste lead: 1/);
+  assert.match(ficha, /Remarcar reunião/);
+  const resp = await n.post(`/comercial/${id}/reuniao`, { data: '2026-12-21', hora: '10:00', duracao: '30', link: 'https://meet.google.com/abc-defg-hij' });
+  assert.strictEqual(resp.status, 302);
+  r = amb.db.prepare("SELECT * FROM reunioes_lead WHERE lead_id = ? AND status = 'agendada'").get(id);
+  assert.deepStrictEqual([r.horario, r.duracao_min, r.link], ['10:00', 30, 'https://meet.google.com/abc-defg-hij']);
+
+  // Show é venda: vira cliente com o dossiê
+  const show = await n.post(`/comercial/${id}/reuniao/${r.id}`, { acao: 'show', promessas: 'Site novo em 30 dias' });
+  const lead = amb.db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+  assert.strictEqual(lead.status, 'ganho');
+  assert.strictEqual(show.local, `/clientes/${lead.cliente_id}/editar`);
+  const cli = amb.db.prepare('SELECT * FROM clientes WHERE id = ?').get(lead.cliente_id);
+  assert.strictEqual(cli.cnpj, '00.000.000/0001-00');
+  assert.strictEqual(cli.vendedor, 'Equipe');
+  assert.match(cli.observacoes, /Dossiê de venda/);
+  assert.match(cli.observacoes, /Promessas feitas: Site novo em 30 dias/);
+  assert.match(cli.observacoes, /no-shows: 1/);
+  assert.match(cli.observacoes, /Sócios: ANA TESTE/);
+  assert.strictEqual(amb.db.prepare('SELECT COUNT(*) AS n FROM interacoes WHERE cliente_id = ?').get(cli.id).n, 1);
+});

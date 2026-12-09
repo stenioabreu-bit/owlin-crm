@@ -36,7 +36,8 @@ rotas.get('/', (req, res) => {
         AND i.retorno_em <= date('now', 'localtime') AND cl.status != 'encerrado'`),
     tarefas: db.prepare(`SELECT COUNT(*) AS n FROM tarefas WHERE status != 'finalizada' AND usuario_id = ?`)
       .get(req.session.usuario.id).n,
-    reunioesHoje: n("SELECT COUNT(*) AS n FROM reunioes WHERE status = 'agendado' AND data = date('now', 'localtime')"),
+    reunioesHoje: n("SELECT COUNT(*) AS n FROM reunioes WHERE status = 'agendado' AND data = date('now', 'localtime')")
+    + n("SELECT COUNT(*) AS n FROM reunioes_lead WHERE status = 'agendada' AND data = date('now', 'localtime')"),
     parcelasAtrasadas: n("SELECT COUNT(*) AS n FROM parcelas WHERE status = 'aberta' AND vencimento < date('now', 'localtime')"),
     leadsNovos: n("SELECT COUNT(*) AS n FROM leads WHERE status = 'novo'")
   };
