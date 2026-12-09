@@ -30,6 +30,11 @@ const urlDe = (abs) => BASE + '/arq/' + path.relative(P.DADOS, abs).split(path.s
 const dentroDe = (raiz, abs) => path.resolve(abs).startsWith(raiz + path.sep);
 
 const erro = (res, status, msg) => res.status(status).json({ erro: msg });
+// Quem assina o PDF: o usuário do CRM que gera ("Stenio Nycollas Campelo De Abreu" → "Stenio Abreu")
+function assinaturaDe(usuario) {
+  const p = String(usuario?.nome || '').trim().split(/\s+/).filter(Boolean);
+  return p.length > 1 ? `${p[0]} ${p[p.length - 1]}` : (p[0] || '');
+}
 const nivelMinimo = (nivel) => (req, res, next) =>
   ORDEM[req.session.usuario.nivel] >= ORDEM[nivel] ? next()
     : erro(res, 403, 'Seu nível de acesso não permite esta ação. Fale com um administrador.');
@@ -124,7 +129,8 @@ api.get('/estado', (req, res) => {
     empresas: listarEmpresas(),
     bibliotecaVazia: !fs.existsSync(path.join(P.BIB, 'owlin.yml')),
     podeEditar: ORDEM[nivel] >= ORDEM.equipe,
-    ehAdmin: nivel === 'admin'
+    ehAdmin: nivel === 'admin',
+    assinatura: assinaturaDe(req.session.usuario)
   });
 });
 
@@ -167,7 +173,7 @@ api.put('/empresa/:id', nivelMinimo('equipe'), (req, res) => {
 
 api.post('/empresa/:id/gerar', nivelMinimo('equipe'), assincrono(async (req, res) => {
   const final = !!req.body.final;
-  const r = await gerarPdf(req.params.id, { final });
+  const r = await gerarPdf(req.params.id, { final, assinatura: assinaturaDe(req.session.usuario) });
   if (r.ok) auditar(req, 'pdf-builder: gerou PDF ' + (final ? 'final' : 'rascunho'), req.params.id);
   res.json({ ...r, arquivo: undefined, url: r.arquivo ? urlDe(r.arquivo) : null });
 }));
@@ -200,7 +206,7 @@ api.get('/agenda', (req, res) => {
 api.post('/previa', (req, res) => {
   const ap = req.body || {};
   const bib = lerBiblioteca();
-  res.json({ html: montarHtml(ap, bib, { final: true, urlDe }), problemas: conferir(ap, bib) });
+  res.json({ html: montarHtml(ap, bib, { final: true, urlDe, assinatura: assinaturaDe(req.session.usuario) }), problemas: conferir(ap, bib) });
 });
 
 // ---------- Biblioteca (só administrador) ----------
@@ -360,7 +366,7 @@ function criarApresentacaoDoLead(req, lead, validacao) {
 }
 
 async function gerarPdfDaApresentacao(req, id, final) {
-  const r = await gerarPdf(id, { final });
+  const r = await gerarPdf(id, { final, assinatura: assinaturaDe(req.session.usuario) });
   if (r.ok) auditar(req, 'pdf-builder: gerou PDF ' + (final ? 'final' : 'rascunho') + ' pelo funil', id);
   return r;
 }

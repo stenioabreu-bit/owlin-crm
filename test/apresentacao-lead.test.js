@@ -155,3 +155,24 @@ test('texto padrão de "Como responder" no PDF', () => {
   const html = montarHtml({ empresa: { nome: 'X' }, proximo_passo: { horarios: ['a', 'b'] } }, lerBiblioteca(), { final: true, urlDe: (p) => p });
   assert.match(html, /Basta me enviar uma mensagem com a melhor opção da sua agenda e marcamos uma reunião\./);
 });
+
+test('PDF assinado por quem gera e capa com empresa, segmento e cidade (sem cargo e data)', async () => {
+  const { montarHtml, lerBiblioteca, conferir } = require('../src/pdf-builder/motor');
+  const ap = { empresa: { nome: 'Qualitel', segmento: 'Provedor de internet', cidade: 'Jundiaí' }, contato_cliente: { nome: 'Ana', cargo: 'Diretora' }, data: 'dezembro de 2026', remetente: 'gustavo' };
+  const html = montarHtml(ap, lerBiblioteca(), { final: true, urlDe: (p) => p, assinatura: 'Stenio Abreu' });
+  assert.match(html, /Preparado para <strong>Ana<\/strong> · Qualitel · Provedor de internet · Jundiaí<\/div>/);
+  assert.doesNotMatch(html, /Diretora|dezembro de 2026/);
+  assert.match(html, /<div class="assinatura">Stenio Abreu, OWLIN 2026<\/div>/);
+  assert.ok(!conferir({ ...ap, remetente: '' }, lerBiblioteca()).some((p) => /quem assina/.test(p)), 'não exige mais escolher quem assina');
+
+  // a prévia e o estado usam o usuário logado (primeiro e último nome)
+  amb.db.prepare("UPDATE usuarios SET nome = 'Maria da Silva Souza' WHERE id = ?").run(amb.ids.equipe);
+  const n = await amb.logado('equipe@teste.local');
+  const est = await fetch(`${amb.base}/pdf-builder/api/estado`, { headers: { cookie: n.cookie() } }).then((x) => x.json());
+  assert.strictEqual(est.assinatura, 'Maria Souza');
+  const previa = await fetch(`${amb.base}/pdf-builder/api/previa`, {
+    method: 'POST', headers: { cookie: n.cookie(), 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(ap)
+  }).then((x) => x.json());
+  assert.match(previa.html, /Maria Souza, OWLIN 2026/);
+  amb.db.prepare("UPDATE usuarios SET nome = 'Equipe' WHERE id = ?").run(amb.ids.equipe);
+});

@@ -90,7 +90,6 @@ function conferir(ap, bib) {
   if (!bib.servicos.revisado) problemas.push("Os textos dos serviços ainda não foram revisados.");
   if (!ap.empresa?.nome) problemas.push("Falta o nome da empresa.");
   if (!ap.capa?.promessa) problemas.push("Falta a promessa da capa.");
-  if (!ap.remetente) problemas.push("Falta escolher quem assina.");
   if (!(ap.equipe ?? []).length) problemas.push("Falta escolher quem da equipe está no projeto.");
   if ((ap.proximo_passo?.horarios ?? []).filter(Boolean).length < 2) problemas.push("Faltam os dois horários da reunião.");
   const cartoes = ap.diagnostico?.itens ?? [];
@@ -124,7 +123,8 @@ function conferir(ap, bib) {
 
 // ---------- Monta o HTML ----------
 // urlDe(caminhoAbsoluto) → endereço da imagem (file:// no comando, http:// no app).
-function montarHtml(ap, bib, { final = false, urlDe = (p) => pathToFileURL(p).href } = {}) {
+// assinatura: nome de quem gera o PDF (usuário do CRM); sem ela, usa o "remetente" antigo da apresentação.
+function montarHtml(ap, bib, { final = false, urlDe = (p) => pathToFileURL(p).href, assinatura = "" } = {}) {
   const { owlin, equipe, metodo, servicos } = bib;
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   // **negrito** e ==destaque amarelo==
@@ -165,7 +165,8 @@ function montarHtml(ap, bib, { final = false, urlDe = (p) => pathToFileURL(p).hr
   <div class="marca marca-topo">OWLIN <i>//</i> ${esc(owlin.conceito ?? "")}</div>
   <div class="rotulo">Proposta para ${esc(empresa)}</div>
   <h1>${txt(ap.capa?.promessa)}</h1>
-  <div class="para">Preparado para <strong>${esc(ap.contato_cliente?.nome)}</strong>${ap.contato_cliente?.cargo ? `, ${esc(ap.contato_cliente.cargo)}` : ""} · ${esc(ap.empresa?.cidade)} · ${esc(ap.data)}</div>
+  <div class="para">Preparado para ${[ap.contato_cliente?.nome, ap.empresa?.nome, ap.empresa?.segmento, ap.empresa?.cidade]
+    .map((x) => String(x ?? "").trim()).filter(Boolean).map((x, i) => (i === 0 ? `<strong>${esc(x)}</strong>` : esc(x))).join(" · ")}</div>
 `, { classe: "capa", topo: false }));
 
   // 2. O que vimos
@@ -321,7 +322,7 @@ function montarHtml(ap, bib, { final = false, urlDe = (p) => pathToFileURL(p).hr
     ${ct.whatsapp ? `<div><span>WhatsApp</span>${esc(ct.whatsapp)}</div>` : ""}
     ${ct.email ? `<div><span>E-mail</span>${esc(ct.email)}</div>` : ""}
   </div>
-  <div class="assinatura">${esc(remetente.nome)}, OWLIN ${esc(owlin.ano)}</div>
+  <div class="assinatura">${esc(assinatura || remetente.nome)}, OWLIN ${esc(owlin.ano)}</div>
 `, { classe: "fechamento", topo: false }));
 
   const css = fs.readFileSync(path.join(__dirname, "estilo.css"), "utf8");
@@ -361,14 +362,14 @@ function gerarPdf(id, opcoes) {
   return vez;
 }
 
-async function gerarPdfAgora(id, { final = false, urlDe, abrirHtml = (p) => pathToFileURL(p).href } = {}) {
+async function gerarPdfAgora(id, { final = false, urlDe, abrirHtml = (p) => pathToFileURL(p).href, assinatura = "" } = {}) {
   const pasta = path.join(P.EMPRESAS, id);
   const ap = lerYaml(path.join(pasta, "apresentacao.yml"));
   const bib = lerBiblioteca();
   const problemas = conferir(ap, bib);
   if (final && problemas.length) return { ok: false, problemas, avisos: [] };
 
-  const html = montarHtml(ap, bib, { final, urlDe });
+  const html = montarHtml(ap, bib, { final, urlDe, assinatura });
   const arqHtml = path.join(pasta, "apresentacao.html");
   fs.writeFileSync(arqHtml, html, "utf8");
 

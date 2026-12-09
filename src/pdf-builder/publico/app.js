@@ -125,11 +125,11 @@ const PASSOS = [
   { nome: "Método OWLIN", dica: "As 5 etapas já vêm prontas. Se quiser, escreva como cada uma vale para esta empresa." },
   { nome: "A operação", dica: "Marque os serviços. Cada um aparece ligado a um resultado, não como cardápio." },
   { nome: "Prova", dica: "Escolha cases do mesmo serviço. Sem case, mostre processo e entrega." },
-  { nome: "Equipe", dica: "Marque quem está no projeto e quem assina." },
+  { nome: "Equipe", dica: "Marque quem está no projeto. Fotos, nomes e cargos ficam na aba Biblioteca." },
   { nome: "Plano 30/60/90", dica: "O caminho certo para esta empresa. Uma linha por item." },
   { nome: "O que recebem", dica: "Sem preço: o investimento é apresentado na reunião. Uma linha por item." },
   { nome: "Próximo passo", dica: "Uma ação só, com dois horários." },
-  { nome: "Fechamento", dica: "Contatos e assinatura saem da Biblioteca e de quem assina." },
+  { nome: "Fechamento", dica: "Contatos saem da Biblioteca; a assinatura é de quem gera o PDF." },
 ];
 
 async function telaEditor(id) {
@@ -636,8 +636,7 @@ function desenharForm() {
       corpo.push(
         campoTexto("Nome da empresa", "empresa.nome"),
         h("div", { class: "duas" }, campoTexto("Segmento", "empresa.segmento"), campoTexto("Cidade", "empresa.cidade", { placeholder: "Ex.: Campinas – SP" })),
-        h("div", { class: "duas" }, campoTexto("Quem pediu (nome)", "contato_cliente.nome"), campoTexto("Cargo", "contato_cliente.cargo")),
-        campoTexto("Data", "data", { placeholder: "Ex.: dezembro de 2026" }),
+        campoTexto("Quem pediu (nome)", "contato_cliente.nome", { dica: "Na capa: \"Preparado para Nome · Empresa · Segmento · Cidade\"." }),
         campoServicosRapido(),
         campoTexto("Promessa da capa", "capa.promessa", { area: true, placeholder: "Clique num dos títulos prontos abaixo ou escreva o seu", dica: DICA_DESTAQUE }),
         sugestoesDeTitulo());
@@ -789,9 +788,7 @@ function desenharForm() {
           } }),
           h("div", {}, h("div", { class: "titulo" }, pess.nome), h("div", { class: "descr" }, `${pess.funcao} · ${pess.responsabilidade ?? ""}`))));
       });
-      const sel = h("select", { onchange: (e) => { ap.remetente = e.target.value; mudou(); } }, bib.equipe.map((x) => h("option", { value: x.id }, x.nome)));
-      sel.value = ap.remetente ?? "";
-      corpo.push(h("div", { class: "campo", style: "margin-top:16px" }, h("label", {}, "Quem assina a apresentação"), sel));
+      corpo.push(h("p", { class: "dica-pagina", style: "margin-top:16px" }, `A apresentação é assinada por quem gera o PDF: ${ESTADO.assinatura || "o usuário logado"}.`));
       break;
     }
     case 8: {
@@ -846,14 +843,12 @@ function desenharForm() {
       break;
     case 11: {
       const ct = bib.owlin.contato ?? {};
-      const quem = bib.equipe.find((x) => x.id === ap.remetente);
       corpo.push(h("div", { class: "item" },
         h("p", {}, "Instagram: ", h("b", {}, ct.instagram ?? "—")), h("p", {}, "Site: ", h("b", {}, ct.site ?? "—")),
         h("p", {}, "WhatsApp: ", h("b", {}, ct.whatsapp ?? "—")), h("p", {}, "E-mail: ", h("b", {}, ct.email ?? "—")),
-        h("p", {}, "Assinatura: ", h("b", {}, `${quem?.nome ?? "—"}, OWLIN ${bib.owlin.ano ?? ""}`))),
+        h("p", {}, "Assinatura: ", h("b", {}, `${ESTADO.assinatura || "—"}, OWLIN ${bib.owlin.ano ?? ""}`), h("span", { class: "dica" }, " (quem gera o PDF)"))),
         h("div", { class: "linha-botoes" },
-          h("button", { class: "btn peq", onclick: () => irPara("biblioteca") }, "Editar contatos na Biblioteca"),
-          h("button", { class: "btn peq", onclick: () => irPasso(7) }, "Trocar quem assina")));
+          h("button", { class: "btn peq", onclick: () => irPara("biblioteca") }, "Editar contatos na Biblioteca")));
       break;
     }
   }
