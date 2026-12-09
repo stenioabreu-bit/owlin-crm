@@ -105,6 +105,8 @@ app.use((req, res, next) => {
   next();
 });
 
+const prospeccao = require('./src/rotas/prospeccao');
+app.use(prospeccao.api); // o programa de pesquisa envia com chave própria, sem login
 app.use(require('./src/rotas/auth'));
 app.use(requireLogin); // tudo abaixo exige login
 app.use(require('./src/rotas/painel'));
@@ -122,6 +124,7 @@ app.use(require('./src/rotas/usuarios'));
 app.use(require('./src/rotas/conta'));
 app.use(require('./src/rotas/logs'));
 app.use(require('./src/rotas/pdf-builder'));
+app.use(prospeccao.paginas);
 
 app.use((req, res) => {
   res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' });

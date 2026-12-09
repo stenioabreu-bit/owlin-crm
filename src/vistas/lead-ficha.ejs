@@ -13,26 +13,69 @@
   <div><a class="botao" href="/comercial">Voltar</a></div>
 </header>
 
-<% if (podeEditar) { %>
-<section class="cartao">
-  <h2>Status do funil</h2>
-  <div class="acoes-parcela">
-    <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
-      <form method="post" action="/comercial/<%= lead.id %>/status" class="inline">
-        <input type="hidden" name="status" value="<%= v %>">
-        <button type="submit" class="botao mini-botao <%= lead.status === v ? 'primario' : '' %>"><%= r %></button>
+<%
+  const ORDEM = ['novo', 'validado', 'em_contato', 'proposta', 'ganho'];
+  const pos = ORDEM.indexOf(lead.status);
+  const digitos = String(lead.telefone || '').replace(/\D/g, '');
+  const whats = digitos.length >= 10 ? 'https://wa.me/' + (digitos.length <= 11 ? '55' : '') + digitos : null;
+  const nomeEmpresa = lead.empresa || lead.nome || '';
+  const linkPdf = '/pdf-builder#nova?' + ['nome=' + encodeURIComponent(nomeEmpresa), 'segmento=' + encodeURIComponent(lead.segmento || ''),
+    'cidade=' + encodeURIComponent(lead.cidade || ''), 'contato=' + encodeURIComponent(lead.empresa ? (lead.nome || '') : '')].join('&');
+  const botaoEtapa = (st, texto, classe) => `<form method="post" action="/comercial/${lead.id}/status"><input type="hidden" name="status" value="${st}"><button type="submit" class="botao ${classe || ''}">${texto}</button></form>`;
+  const botaoCliente = `<form method="post" action="/comercial/${lead.id}/converter" onsubmit="return confirm('Cadastrar este lead como cliente?')"><button type="submit" class="botao primario">🎉 Fechou: cadastrar como cliente</button></form>`;
+%>
+<section class="cartao proximo-passo">
+  <div class="etapas">
+    <% for (const [k, st] of ORDEM.entries()) { %>
+      <form method="post" action="/comercial/<%= lead.id %>/status">
+        <input type="hidden" name="status" value="<%= st %>">
+        <button type="submit" class="<%= st === lead.status ? 'atual' : (pos >= 0 && k < pos ? 'feito' : '') %>" <%= podeEditar ? '' : 'disabled' %>><%= STATUS_LEAD[st] %></button>
       </form>
     <% } %>
-    <% if (!lead.cliente_id) { %>
-      <form method="post" action="/comercial/<%= lead.id %>/converter" class="inline" onsubmit="return confirm('Converter este lead em cliente?')">
-        <button type="submit" class="botao">Virar cliente</button>
-      </form>
+    <% if (lead.status === 'perdido') { %><span class="badge lead-perdido" style="margin-left: 10px; align-self: center">Perdido</span><% } %>
+  </div>
+
+  <h2>Próximo passo</h2>
+  <% if (lead.status === 'novo') { %>
+    <p>Veja a nota, o site e a análise. Se for um bom lead, valide para começar o contato.</p>
+  <% } else if (lead.status === 'validado') { %>
+    <p>Lead bom. Faça o primeiro contato<%= lead.telefone ? ' pelo ' + lead.telefone : '' %><%= lead.email ? ' ou ' + lead.email : '' %>.</p>
+  <% } else if (lead.status === 'em_contato') { %>
+    <p>Em conversa. Monte a apresentação no PDF Builder (já abre com os dados deste lead) e envie a proposta.</p>
+  <% } else if (lead.status === 'proposta') { %>
+    <p>Proposta enviada. Acompanhe até fechar.</p>
+  <% } else if (lead.status === 'ganho') { %>
+    <p><%= lead.cliente_id ? 'Negócio fechado e cliente cadastrado.' : 'Negócio fechado. Falta cadastrar como cliente.' %></p>
+  <% } else { %>
+    <p>Lead perdido. Ele fica guardado; reabra se a conversa voltar.</p>
+  <% } %>
+
+  <% if (podeEditar) { %>
+  <div class="acoes">
+    <% if (lead.status === 'novo') { %>
+      <%- botaoEtapa('validado', '👍 É um bom lead: validar', 'primario') %>
+      <form method="post" action="/comercial/<%= lead.id %>/validar"><button type="submit" class="botao">Checar o site agora</button></form>
+      <%- botaoEtapa('perdido', 'Descartar', 'perigo') %>
+    <% } else if (lead.status === 'validado') { %>
+      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener">💬 Chamar no WhatsApp</a><% } %>
+      <%- botaoEtapa('em_contato', '📞 Fiz o contato', 'primario') %>
+      <%- botaoEtapa('perdido', 'Descartar', 'perigo') %>
+    <% } else if (lead.status === 'em_contato') { %>
+      <a class="botao" href="<%= linkPdf %>">📄 Montar apresentação</a>
+      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
+      <%- botaoEtapa('proposta', '📨 Enviei a proposta', 'primario') %>
+      <%- botaoEtapa('perdido', 'Perdemos', 'perigo') %>
+    <% } else if (lead.status === 'proposta') { %>
+      <%- botaoCliente %>
+      <%- botaoEtapa('perdido', 'Perdemos', 'perigo') %>
+    <% } else if (lead.status === 'ganho') { %>
+      <% if (lead.cliente_id) { %><a class="botao primario" href="/clientes/<%= lead.cliente_id %>">Ver cliente</a><% } else { %><%- botaoCliente %><% } %>
     <% } else { %>
-      <a class="botao" href="/clientes/<%= lead.cliente_id %>">Ver cliente</a>
+      <%- botaoEtapa('em_contato', 'Reabrir: voltar a conversar', 'primario') %>
     <% } %>
   </div>
+  <% } %>
 </section>
-<% } %>
 
 <section class="cartao" id="validacao">
   <h2>Validação do site e produtos para ofertar</h2>

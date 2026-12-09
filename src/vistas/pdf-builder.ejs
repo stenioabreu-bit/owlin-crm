@@ -1,0 +1,17 @@
+<%- include('partials/topo') %>
+<div class="pb">
+  <header class="cabecalho">
+    <div>
+      <h1>PDF Builder</h1>
+      <p class="sub">Apresentações de prospecção de 12 páginas, prontas em PDF.</p>
+    </div>
+    <nav class="pb-abas">
+      <button type="button" data-aba="inicio" class="aba ativa">Apresentações</button>
+      <button type="button" data-aba="biblioteca" class="aba">Biblioteca</button>
+    </nav>
+  </header>
+  <div id="tela"></div>
+  <div id="aviso" class="aviso" hidden></div>
+</div>
+<script src="/pdf-builder/app/app.js"></script>
+<%- include('partials/rodape') %>

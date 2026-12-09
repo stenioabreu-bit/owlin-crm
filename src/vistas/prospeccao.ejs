@@ -1,0 +1,96 @@
+<%- include('partials/topo') %>
+<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<header class="cabecalho">
+  <div>
+    <h1>Prospecção</h1>
+    <p class="sub">Ache empresas com a Pesquisa de Leads e mande direto para o funil, sem planilha no meio.</p>
+  </div>
+  <div class="acoes">
+    <a class="botao primario" href="/comercial">Ver o funil de leads →</a>
+  </div>
+</header>
+
+<div class="titulo-secao">Leads que vieram da pesquisa</div>
+<div class="grade-resumo">
+  <a class="cartao-resumo" href="/comercial?status=novo"><div class="numero"><%= funil.novo || 0 %></div><div class="rotulo">esperando triagem (Novo)</div></a>
+  <a class="cartao-resumo" href="/comercial?status=validado"><div class="numero"><%= (funil.validado || 0) + (funil.em_contato || 0) %></div><div class="rotulo">bons, em contato</div></a>
+  <a class="cartao-resumo" href="/comercial?status=proposta"><div class="numero"><%= funil.proposta || 0 %></div><div class="rotulo">com proposta</div></a>
+  <a class="cartao-resumo" href="/comercial?status=ganho"><div class="numero" style="color: var(--ok)"><%= funil.ganho || 0 %></div><div class="rotulo">viraram cliente</div></a>
+</div>
+
+<section class="cartao">
+  <h2>Como funciona</h2>
+  <ol class="passos-grandes">
+    <li><strong>Rode a pesquisa no computador.</strong> Abra o programa <em>Pesquisa de Leads</em>, escolha segmentos e cidades e comece. Ele roda no seu PC (a base de CNPJ e o navegador ficam lá), sem custo no servidor.</li>
+    <li><strong>Ligue o programa ao CRM (uma vez por computador).</strong> Crie uma chave de envio aqui embaixo. No programa, em <em>Configurações → Enviar ao CRM</em>, cole o endereço e a chave.</li>
+    <li><strong>Envie.</strong> Em <em>Planilhas</em>, clique em <em>Enviar ao CRM</em>. Os leads entram na coluna <em>Novo</em> do funil, os de nota mais alta em cima, e quem já está no CRM não duplica.</li>
+    <li><strong>Trabalhe o funil.</strong> Valide os bons, faça contato, monte a apresentação no PDF Builder e, quando fechar, cadastre como cliente.</li>
+  </ol>
+  <p class="mini">Sem o programa ligado? Dá para enviar a planilha pela tela <a href="/comercial#importar">Comercial → Importar planilha</a>: ela é reconhecida sozinha.</p>
+</section>
+
+<% if (podeEditar) { %>
+<section class="cartao" id="chave">
+  <h2>Chaves de envio</h2>
+  <% if (novaChave) { %>
+    <div class="caixa-link">
+      <p><strong>Copie agora:</strong> a chave aparece só desta vez.</p>
+      <dl class="detalhes">
+        <dt>Endereço do CRM</dt><dd><code><%= endereco %></code></dd>
+        <dt>Chave</dt><dd><code><%= novaChave %></code></dd>
+      </dl>
+    </div>
+  <% } %>
+  <form method="post" action="/prospeccao/chaves" class="linha-form">
+    <label>Nome do computador<input type="text" name="nome" placeholder="Ex.: notebook do Stenio" maxlength="60"></label>
+    <button type="submit" class="botao primario">Criar chave</button>
+  </form>
+  <% if (chaves.length) { %>
+    <table style="margin-top: 16px">
+      <thead><tr><th>Computador</th><th>Chave</th><% if (usuario.nivel === 'admin') { %><th>De</th><% } %><th>Criada</th><th>Último envio</th><th></th></tr></thead>
+      <tbody>
+      <% for (const c of chaves) { %>
+        <tr>
+          <td><%= c.nome %></td>
+          <td class="mini">owl_…<%= c.final %></td>
+          <% if (usuario.nivel === 'admin') { %><td><%= c.dono %></td><% } %>
+          <td class="mini"><%= fmtData(c.criado_em) %></td>
+          <td class="mini"><%= c.ultimo_uso ? fmtData(c.ultimo_uso) : 'nunca' %></td>
+          <td>
+            <form method="post" action="/prospeccao/chaves/<%= c.id %>/revogar" onsubmit="return confirm('Revogar esta chave? O programa desse computador para de enviar.')">
+              <button type="submit" class="botao perigo mini-botao">Revogar</button>
+            </form>
+          </td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } else { %>
+    <p class="vazio" style="margin-top: 12px">Nenhuma chave ainda.</p>
+  <% } %>
+  <p class="mini">Cada chave envia leads em nome de quem a criou. Perdeu o computador ou trocou de máquina? Revogue a chave.</p>
+</section>
+<% } %>
+
+<section class="cartao">
+  <h2>Últimos envios</h2>
+  <% if (!envios.length) { %>
+    <p class="vazio">Nenhum envio ainda.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Quando</th><th>Quem</th><th>Planilha</th><th>Novos</th><th>Já existiam</th></tr></thead>
+      <tbody>
+      <% for (const e of envios) { %>
+        <tr>
+          <td class="mini"><%= e.criado_em %></td>
+          <td><%= e.quem || '—' %></td>
+          <td class="mini"><%= e.arquivo || '—' %></td>
+          <td><strong><%= e.importados ?? '—' %></strong></td>
+          <td class="mini"><%= e.duplicados ?? '—' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

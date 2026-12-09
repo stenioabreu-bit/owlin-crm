@@ -343,6 +343,19 @@ garantirColuna('usuarios', 'totp_ativo', 'INTEGER NOT NULL DEFAULT 0');
 // derruba todas as sessões abertas dele na próxima requisição.
 garantirColuna('usuarios', 'sessao_versao', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria(usuario_id)');
+// Chaves de envio: o programa "Pesquisa de Leads" manda os leads direto ao CRM com uma delas.
+// Só o hash fica guardado; a chave aparece uma vez, quando é criada.
+db.exec(`
+CREATE TABLE IF NOT EXISTS chaves_api (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+  nome TEXT NOT NULL,
+  hash TEXT NOT NULL UNIQUE,
+  final TEXT NOT NULL,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  ultimo_uso TEXT,
+  revogada INTEGER NOT NULL DEFAULT 0
+)`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_auditoria_criado ON auditoria(criado_em)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_briefings_cliente ON briefings(cliente_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_tarefas_status ON tarefas(status)');

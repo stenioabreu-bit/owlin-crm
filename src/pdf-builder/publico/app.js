@@ -59,6 +59,14 @@ async function rotear() {
   const [aba, arg] = location.hash.slice(1).split("/");
   await carregarEstado();
   if (ESTADO.bibliotecaVazia) { marcarAba(""); return telaImportar(); }
+  // Vindo da ficha do lead: #nova?nome=...&segmento=...&cidade=...&contato=... cria e abre a apresentação
+  if (aba.startsWith("nova?") && ESTADO.podeEditar) {
+    const p = new URLSearchParams(aba.slice(5));
+    try {
+      const { id } = await api("POST", BASE + "/api/empresa", { nome: p.get("nome"), segmento: p.get("segmento"), cidade: p.get("cidade"), contato: p.get("contato") });
+      history.replaceState(null, "", "#editor/" + id); return rotear();
+    } catch (e) { avisar(e.message, "erro"); }
+  }
   if (aba === "editor" && arg) { marcarAba(""); return telaEditor(arg); }
   if (aba === "biblioteca") { marcarAba("biblioteca"); return telaBiblioteca(); }
   marcarAba("inicio"); telaInicio();
@@ -71,7 +79,7 @@ function telaInicio() {
   const lista = ESTADO.empresas;
   $tela().replaceChildren(
     h("div", { class: "topo-inicio" },
-      h("div", {}, h("h1", {}, "Apresentações de prospecção"),
+      h("div", {}, h("h2", {}, "Apresentações"),
         h("p", { class: "sub" }, "Cada empresa vira um PDF de 12 páginas que começa por ela, não pela OWLIN.")),
       h("div", { class: "nova", id: "nova" }, ESTADO.podeEditar && h("button", { class: "btn amarelo", onclick: mostrarNova }, "+ Nova apresentação"))),
     lista.length
@@ -872,7 +880,7 @@ function telaBiblioteca() {
   desenharCases();
 
   $tela().replaceChildren(
-    h("h1", {}, "Biblioteca"),
+    h("h2", {}, "Biblioteca"),
     h("p", { class: "sub" }, "O que é fixo da OWLIN e vale para todas as apresentações."),
     !ESTADO.ehAdmin && h("p", { class: "dica-pagina", style: "font-size:13px" }, "Só administradores salvam mudanças na Biblioteca."),
     h("div", { class: "secao" }, h("h2", {}, "Contatos da OWLIN"),
