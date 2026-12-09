@@ -108,7 +108,9 @@ test('planilha da Pesquisa de Leads é reconhecida e importada sem mapear coluna
   assert.match(a.observacoes, /^Análise: PERFIL: teste A$/m);
   assert.match(a.observacoes, /^CNPJ: 00\.000\.000\/0001-00$/m);
   assert.doesNotMatch(a.observacoes, /ver anúncios/);
-  assert.strictEqual(leads[0].telefone, '(11) 90000-2002', 'sem telefone, usa o WhatsApp');
+  assert.strictEqual(leads[0].telefone, null);
+  assert.strictEqual(leads[0].whatsapp, '(11) 90000-2002', 'WhatsApp vai para o campo próprio');
+  assert.strictEqual(a.whatsapp, '(11) 90000-1001');
 
   // De novo: nada duplica
   const fd2 = new FormData();

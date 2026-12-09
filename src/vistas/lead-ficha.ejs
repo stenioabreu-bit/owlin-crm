@@ -18,8 +18,14 @@
 <%
   const ORDEM = ['novo', 'validado', 'em_contato', 'proposta', 'ganho'];
   const pos = ORDEM.indexOf(lead.status);
-  const digitos = String(lead.telefone || '').replace(/\D/g, '');
-  const whats = digitos.length >= 10 ? 'https://wa.me/' + (digitos.length <= 11 ? '55' : '') + digitos : null;
+  // WhatsApp: o campo próprio; sem ele, um celular do telefone (não confirmado). Fixo e 0800 não abrem WhatsApp.
+  const tipoTel = tipoTelefone(lead.telefone);
+  const zapNumero = lead.whatsapp || (tipoTel === 'celular' ? lead.telefone : null);
+  const zapOrigem = lead.whatsapp ? (lead.whatsapp_origem || 'não confirmado') : 'celular, não confirmado';
+  const whats = zapNumero ? linkWhatsapp(zapNumero, { aceitaFixo: whatsappConfirmado(zapOrigem) }) : null;
+  const zapConfirmado = whats && whatsappConfirmado(zapOrigem);
+  const digitosTel = String(lead.telefone || '').replace(/\D/g, '').replace(/^(55|0)(?=[1-9]\d{9,10}$)/, '');
+  const ligar = !whats && (tipoTel === 'fixo' || tipoTel === '0800') ? 'tel:' + (tipoTel === '0800' ? digitosTel : '+55' + digitosTel) : null;
   const nomeEmpresa = lead.empresa || lead.nome || '';
   const linkPdf = '/pdf-builder#nova?' + ['nome=' + encodeURIComponent(nomeEmpresa), 'segmento=' + encodeURIComponent(lead.segmento || ''),
     'cidade=' + encodeURIComponent(lead.cidade || ''), 'contato=' + encodeURIComponent(lead.empresa ? (lead.nome || '') : '')].join('&');
@@ -41,7 +47,9 @@
   <% if (lead.status === 'novo') { %>
     <p>Veja a nota, o site e a análise. Se for um bom lead, valide para começar o contato.</p>
   <% } else if (lead.status === 'validado') { %>
-    <p>Lead bom. Faça o primeiro contato<%= lead.telefone ? ' pelo ' + lead.telefone : '' %><%= lead.email ? ' ou ' + lead.email : '' %>.</p>
+    <p>Lead bom. Faça o primeiro contato<%= whats ? ' pelo WhatsApp ' + zapNumero : lead.telefone ? ' pelo telefone ' + lead.telefone : '' %><%= lead.email ? ' ou por ' + lead.email : '' %>.</p>
+    <% if (whats && !zapConfirmado) { %><p class="mini">O WhatsApp <%= zapNumero %> é um celular que não foi confirmado (<%= zapOrigem %>). Valide o site para procurar o número que a empresa divulga.</p><% } %>
+    <% if (!whats && lead.telefone) { %><p class="mini">Sem WhatsApp conhecido: o telefone <%= lead.telefone %> é <%= tipoTel === 'fixo' ? 'fixo' : tipoTel === '0800' ? '0800' : 'inválido' %>. Valide o site para procurar o WhatsApp da empresa.</p><% } %>
   <% } else if (lead.status === 'em_contato') { %>
     <p>Em conversa. Monte a apresentação no PDF Builder (já abre com os dados deste lead) e envie a proposta.</p>
   <% } else if (lead.status === 'proposta') { %>
@@ -59,12 +67,13 @@
       <form method="post" action="/comercial/<%= lead.id %>/validar"><button type="submit" class="botao">Checar o site agora</button></form>
       <%- botaoEtapa('perdido', 'Descartar', 'perigo') %>
     <% } else if (lead.status === 'validado') { %>
-      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener">💬 Chamar no WhatsApp</a><% } %>
+      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener" title="<%= zapNumero %> · <%= zapOrigem %>">💬 Chamar no WhatsApp<% if (!zapConfirmado) { %> <span class="mini">(não confirmado)</span><% } %></a><% } %>
+      <% if (ligar) { %><a class="botao" href="<%= ligar %>">📞 Ligar (<%= tipoTel === '0800' ? '0800' : 'fixo' %>)</a><% } %>
       <%- botaoEtapa('em_contato', '📞 Fiz o contato', 'primario') %>
       <%- botaoEtapa('perdido', 'Descartar', 'perigo') %>
     <% } else if (lead.status === 'em_contato') { %>
       <a class="botao" href="<%= linkPdf %>">📄 Montar apresentação</a>
-      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener">💬 WhatsApp</a><% } %>
+      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener" title="<%= zapNumero %> · <%= zapOrigem %>">💬 WhatsApp<% if (!zapConfirmado) { %> <span class="mini">(não confirmado)</span><% } %></a><% } %>
       <%- botaoEtapa('proposta', '📨 Enviei a proposta', 'primario') %>
       <%- botaoEtapa('perdido', 'Perdemos', 'perigo') %>
     <% } else if (lead.status === 'proposta') { %>
@@ -155,7 +164,9 @@
     <div class="grade-form">
       <label>Nome do lead<input type="text" name="nome" value="<%= lead.nome || '' %>"></label>
       <label>Empresa<input type="text" name="empresa" value="<%= lead.empresa || '' %>"></label>
-      <label>Telefone / WhatsApp<input type="text" name="telefone" value="<%= lead.telefone || '' %>"></label>
+      <label>Telefone<input type="text" name="telefone" value="<%= lead.telefone || '' %>"></label>
+      <label>WhatsApp<input type="text" name="whatsapp" value="<%= lead.whatsapp || '' %>" placeholder="(DDD) 9XXXX-XXXX">
+        <% if (lead.whatsapp) { %><span class="mini"><%= lead.whatsapp_origem || 'origem desconhecida' %></span><% } %></label>
       <label>E-mail<input type="email" name="email" value="<%= lead.email || '' %>"></label>
       <label class="col-2">Site<input type="text" name="site" value="<%= lead.site || '' %>" placeholder="https://"></label>
       <label>Instagram<input type="text" name="instagram" value="<%= lead.instagram || '' %>"></label>

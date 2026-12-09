@@ -78,6 +78,8 @@ app.locals.TIPOS_REUNIAO = {
 app.locals.STATUS_REUNIAO = { agendado: 'Agendado', realizado: 'Realizado', cancelado: 'Cancelado' };
 // Nota da Pesquisa de Leads (vem nas observações do lead) e a cor da faixa: 80+ verde, 50-79 amarela, até 49 vermelha
 app.locals.notaDoLead = (l) => { const m = /^Nota: (\d+)/m.exec((l && l.observacoes) || ''); return m ? Number(m[1]) : null; };
+// Telefone e WhatsApp: tipo (celular/fixo/0800) e o link wa.me só para número que pode ter WhatsApp
+Object.assign(app.locals, (({ tipoTelefone, linkWhatsapp, whatsappConfirmado }) => ({ tipoTelefone, linkWhatsapp, whatsappConfirmado }))(require('./src/contatos-site')));
 app.locals.corNota = (n) => (n >= 80 ? 'verde' : n >= 50 ? 'amarela' : 'vermelha');
 app.locals.classificarNps = (n) => (n == null ? null : n >= 9 ? 'Promotor' : n >= 7 ? 'Neutro' : 'Detrator');
 app.locals.STATUS_PARCELA = { aberta: 'Em aberto', paga: 'Paga', renegociada: 'Renegociada', abonada: 'Abonada' };

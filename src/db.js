@@ -336,6 +336,20 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_parcelas_venc ON parcelas(vencimento)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_anexos_cliente ON anexos(cliente_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_adendos_cliente ON adendos(cliente_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status)');
+// WhatsApp com campo próprio e a origem ("divulgado no site", "celular, não confirmado", "informado manualmente"...).
+// O botão "Chamar no WhatsApp" usa este campo, não o telefone (que muitas vezes é fixo).
+garantirColuna('leads', 'whatsapp', 'TEXT');
+garantirColuna('leads', 'whatsapp_origem', 'TEXT');
+// Leads importados antes disso têm o WhatsApp da pesquisa só nas observações: passa para o campo
+{
+  const { contatosDasObservacoes, linkWhatsapp, whatsappConfirmado } = require('./contatos-site');
+  const pendentes = db.prepare("SELECT id, observacoes FROM leads WHERE whatsapp IS NULL AND observacoes LIKE '%WhatsApp: %'").all();
+  const gravar = db.prepare('UPDATE leads SET whatsapp = ?, whatsapp_origem = ? WHERE id = ?');
+  for (const l of pendentes) {
+    const o = contatosDasObservacoes(l.observacoes);
+    if (o.whatsapp && linkWhatsapp(o.whatsapp, { aceitaFixo: whatsappConfirmado(o.whatsappOrigem) })) gravar.run(o.whatsapp, o.whatsappOrigem, l.id);
+  }
+}
 // Leads importados antes de 09/12/2026 tinham a origem "Pesquisa de leads (arquivo.xlsx)": passa a
 // "Pesquisa de leads" e o nome da planilha vai para as observações (nada se perde; roda uma vez só)
 db.exec(`

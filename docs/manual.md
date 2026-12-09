@@ -80,6 +80,7 @@ Visão geral da cobrança (em aberto, atrasado, recebido no mês), contratos man
 O caminho do lead até virar cliente, no estilo do Odoo CRM: **Novo → Validado → Em contato → Proposta → Ganho** (ou Perdido).
 - **Funil** (tela padrão): uma coluna por etapa, com os leads de maior nota da pesquisa em cima. Arraste o cartão para mudar de etapa; soltar em *Ganho* oferece cadastrar o lead como cliente na hora. **Lista** mostra a tabela com filtros.
 - **Ficha do lead:** a barra de etapas no topo e o quadro **Próximo passo** dizem o que fazer e trazem o botão certo: validar o site, chamar no WhatsApp, "Fiz o contato", **Montar apresentação** (abre o PDF Builder já com empresa, segmento e cidade), "Enviei a proposta" e **Fechou: cadastrar como cliente**.
+- **WhatsApp:** o lead tem um campo próprio de WhatsApp, com a origem: *divulgado no site* (a empresa publica o número), *celular, não confirmado* ou *informado manualmente*. O botão **Chamar no WhatsApp** só aparece para número que pode ter WhatsApp (celular, ou fixo divulgado pela própria empresa); para telefone fixo ou 0800 aparece **Ligar**. **Validar site agora** procura o WhatsApp no site e troca um número não confirmado pelo que a empresa divulga; o que a equipe digitou na ficha não é trocado.
 - **Importar planilha:** a planilha da Pesquisa de Leads é reconhecida sozinha (nota, análise, CNPJ e o resto vão para as observações). Outras planilhas vêm com as colunas sugeridas. Duplicados (mesmo e-mail, telefone ou site) não entram.
 
 #### Tarefas

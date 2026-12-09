@@ -75,9 +75,12 @@ test('preenche só os campos vazios e usa os sócios e o contato da Receita da p
   const site = extrairContatos('<a href="mailto:oi@ficticia.invalid">x</a><a href="https://wa.me/5511977776666">z</a><a href="https://instagram.com/ficticia">i</a>', 'https://ficticia.invalid');
   const lead = { site: 'ficticia.invalid', telefone: '(11) 2222-3333', email: '', instagram: '', observacoes: 'Nota: 90' };
   const p = planoPreenchimento(lead, site, obs);
-  assert.deepStrictEqual(p.campos, { nome: 'Joao dos Santos', email: 'oi@ficticia.invalid', instagram: 'https://instagram.com/ficticia' });
+  assert.deepStrictEqual(p.campos, {
+    nome: 'Joao dos Santos', email: 'oi@ficticia.invalid', instagram: 'https://instagram.com/ficticia',
+    whatsapp: '(11) 97777-6666', whatsapp_origem: 'divulgado no site'
+  });
   assert.ok(!('telefone' in p.campos), 'não troca o que já está preenchido');
-  assert.deepStrictEqual(p.observacoesExtras, ['WhatsApp (site): (11) 97777-6666']);
+  assert.deepStrictEqual(p.observacoesExtras, []);
   // sem site: usa o que veio da pesquisa
   const semSite = planoPreenchimento({ observacoes: '' }, null, obs);
   assert.strictEqual(semSite.campos.telefone, '(11) 3000-1000');
@@ -89,8 +92,48 @@ test('validar um lead sem site preenche pelos dados da pesquisa', async () => {
   const n = await amb.logado('equipe@teste.local');
   const r = await n.post(`/comercial/${id}/validar`);
   assert.strictEqual(r.status, 302);
-  const l = amb.db.prepare('SELECT nome, telefone, status FROM leads WHERE id = ?').get(id);
+  const l = amb.db.prepare('SELECT nome, whatsapp, whatsapp_origem, status FROM leads WHERE id = ?').get(id);
   assert.strictEqual(l.nome, 'Ana Pereira');
-  assert.strictEqual(l.telefone, '(21) 98888-1111');
+  assert.strictEqual(l.whatsapp, '(21) 98888-1111');
+  assert.strictEqual(l.whatsapp_origem, 'pesquisa, não confirmado');
   assert.strictEqual(l.status, 'validado');
+});
+
+const { tipoTelefone, linkWhatsapp } = require('../src/contatos-site');
+
+test('WhatsApp: celular abre, fixo e 0800 não (salvo fixo divulgado pela empresa)', () => {
+  assert.strictEqual(tipoTelefone('(65) 3682-3377'), 'fixo');
+  assert.strictEqual(tipoTelefone('(66) 99637-0548'), 'celular');
+  assert.strictEqual(tipoTelefone('0800 123 4567'), '0800');
+  assert.strictEqual(tipoTelefone('(00) 99999-9999'), 'invalido');
+  assert.strictEqual(linkWhatsapp('+55 (66) 99637-0548'), 'https://wa.me/5566996370548');
+  assert.strictEqual(linkWhatsapp('(65) 3682-3377'), null);
+  assert.strictEqual(linkWhatsapp('(65) 3682-3377', { aceitaFixo: true }), 'https://wa.me/556536823377');
+  assert.strictEqual(linkWhatsapp('0800 123 4567', { aceitaFixo: true }), null);
+});
+
+test('ficha: fixo vira "Ligar", e o WhatsApp do site troca o celular não confirmado', async () => {
+  const n = await amb.logado('equipe@teste.local');
+  const fixo = amb.db.prepare("INSERT INTO leads (empresa, telefone, status) VALUES ('Fixo Fictício', '(65) 3682-3377', 'validado')").run().lastInsertRowid;
+  const fichaFixo = (await n.get(`/comercial/${fixo}`)).texto;
+  assert.doesNotMatch(fichaFixo, /wa\.me/, 'sem botão de WhatsApp para fixo');
+  assert.match(fichaFixo, /Ligar \(fixo\)/);
+  assert.match(fichaFixo, /Sem WhatsApp conhecido/);
+
+  const cel = amb.db.prepare("INSERT INTO leads (empresa, telefone, status) VALUES ('Celular Fictício', '(65) 99999-1234', 'validado')").run().lastInsertRowid;
+  const fichaCel = (await n.get(`/comercial/${cel}`)).texto;
+  assert.match(fichaCel, /href="https:\/\/wa\.me\/5565999991234"/);
+  assert.match(fichaCel, /não confirmado/);
+
+  const p = planoPreenchimento({ whatsapp: '(65) 99999-1234', whatsapp_origem: 'celular, não confirmado' },
+    { emails: [], telefones: [], whatsapp: ['(65) 98888-0000'], redes: {} }, null);
+  assert.deepStrictEqual(p.campos, { whatsapp: '(65) 98888-0000', whatsapp_origem: 'divulgado no site' });
+  const manual = planoPreenchimento({ whatsapp: '(65) 99999-1234', whatsapp_origem: 'informado manualmente' },
+    { emails: [], telefones: [], whatsapp: ['(65) 98888-0000'], redes: {} }, null);
+  assert.ok(!('whatsapp' in manual.campos), 'não troca o que a equipe informou');
+
+  // editar o WhatsApp na ficha marca como informado manualmente
+  await n.post(`/comercial/${cel}`, { empresa: 'Celular Fictício', telefone: '(65) 99999-1234', whatsapp: '(65) 97777-1111' });
+  const l = amb.db.prepare('SELECT whatsapp, whatsapp_origem FROM leads WHERE id = ?').get(cel);
+  assert.deepStrictEqual({ ...l }, { whatsapp: '(65) 97777-1111', whatsapp_origem: 'informado manualmente' });
 });

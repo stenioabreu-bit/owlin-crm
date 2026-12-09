@@ -20,6 +20,29 @@ function digitosTelefone(v) {
   return d.length === 10 || d.length === 11 ? d : null;
 }
 
+// DDDs que existem no Brasil
+const DDDS = new Set(('11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 '
+  + '51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 '
+  + '91 92 93 94 95 96 97 98 99').split(' '));
+
+// 'celular' (DDD + 9 + 8 dígitos), 'fixo' (DDD + 2..5 + 7 dígitos), '0800' ou 'invalido'
+function tipoTelefone(v) {
+  const bruto = String(v || '').replace(/\D/g, '');
+  if (/^0?[38]00/.test(bruto)) return '0800';
+  const d = digitosTelefone(v);
+  if (!d || !DDDS.has(d.slice(0, 2))) return 'invalido';
+  if (d.length === 11) return d[2] === '9' ? 'celular' : 'invalido';
+  return /[2-5]/.test(d[2]) ? 'fixo' : 'invalido';
+}
+
+// Link do WhatsApp (wa.me/55DDDNÚMERO) ou null se o número não pode ser de WhatsApp.
+// Fixo só vale quando a própria empresa divulga como WhatsApp (WhatsApp Business no fixo).
+function linkWhatsapp(v, { aceitaFixo = false } = {}) {
+  const tipo = tipoTelefone(v);
+  if (tipo === 'celular' || (aceitaFixo && tipo === 'fixo')) return 'https://wa.me/55' + digitosTelefone(v);
+  return null;
+}
+
 function formatarTelefone(v) {
   const d = digitosTelefone(v);
   if (!d) return null;
@@ -147,30 +170,40 @@ function linhaObs(obs, campo) {
 
 // O que dá para tirar das observações da Pesquisa de Leads
 function contatosDasObservacoes(obs) {
-  const r = { nome: null, telefones: [], emails: [], instagram: null };
+  const r = { nome: null, telefones: [], emails: [], instagram: null, whatsapp: null, whatsappOrigem: null };
   const socios = linhaObs(obs, 'Sócios');
   if (socios) {
     const lista = socios.split(';').map((s) => s.trim()).filter(Boolean);
     const escolhido = lista.find((s) => /administrador/i.test(s)) || lista[0];
     if (escolhido) r.nome = nomeProprio(escolhido.replace(/\(.*?\)/g, '').trim());
   }
-  for (const campo of ['WhatsApp', 'Contato na Receita']) {
-    const v = linhaObs(obs, campo);
-    for (const m of v.match(/\(?\d{2}\)?\s?9?\d{4}-?\d{4}/g) || []) {
-      const t = formatarTelefone(m);
-      if (t && !r.telefones.includes(t)) r.telefones.push(t);
-    }
-    for (const e of v.match(EMAIL_RE) || []) if (!r.emails.includes(e.toLowerCase())) r.emails.push(e.toLowerCase());
+  const zap = linhaObs(obs, 'WhatsApp').match(/\(?\d{2}\)?\s?9?\d{4}-?\d{4}/);
+  if (zap && formatarTelefone(zap[0])) {
+    r.whatsapp = formatarTelefone(zap[0]);
+    r.whatsappOrigem = linhaObs(obs, 'Origem do WhatsApp') || 'pesquisa, não confirmado';
   }
+  const receita = linhaObs(obs, 'Contato na Receita');
+  for (const m of receita.match(/\(?\d{2}\)?\s?9?\d{4}-?\d{4}/g) || []) {
+    const t = formatarTelefone(m);
+    if (t && !r.telefones.includes(t)) r.telefones.push(t);
+  }
+  for (const e of receita.match(EMAIL_RE) || []) if (!r.emails.includes(e.toLowerCase())) r.emails.push(e.toLowerCase());
   const insta = linhaObs(obs, 'Instagram');
   if (insta) r.instagram = insta;
   return r;
 }
 
-// Decide o que preencher no lead: só campos vazios. Devolve { campos, observacoesExtras, preenchidos }
+// De onde veio o WhatsApp do lead. "Confirmado" = a própria empresa divulga ou alguém da equipe informou.
+const ORIGEM_SITE = 'divulgado no site';
+const ORIGEM_MANUAL = 'informado manualmente';
+const ORIGEM_CELULAR = 'celular, não confirmado';
+const whatsappConfirmado = (origem) => /divulgado no site|manual/i.test(origem || '');
+
+// Decide o que preencher no lead: só campos vazios (o WhatsApp não confirmado pode ser trocado pelo
+// que o site divulga). Devolve { campos, observacoesExtras, preenchidos }
 const ROTULOS = {
-  nome: 'nome do contato', email: 'e-mail', telefone: 'telefone', instagram: 'Instagram', facebook: 'Facebook',
-  linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', google_business: 'Google Meu Negócio'
+  nome: 'nome do contato', email: 'e-mail', telefone: 'telefone', whatsapp: 'WhatsApp', instagram: 'Instagram',
+  facebook: 'Facebook', linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', google_business: 'Google Meu Negócio'
 };
 
 function planoPreenchimento(lead, site, obs) {
@@ -186,24 +219,41 @@ function planoPreenchimento(lead, site, obs) {
   const emails = [...site.emails].sort((a, b) => (dominio && b.endsWith('@' + dominio) ? 1 : 0) - (dominio && a.endsWith('@' + dominio) ? 1 : 0));
   const email = emails[0] || obs.emails[0];
   if (vazio('email') && email) campos.email = email;
-  const telefone = site.telefones[0] || site.whatsapp[0] || obs.telefones[0];
+  const telefone = site.telefones[0] || obs.telefones[0];
   if (vazio('telefone') && telefone) campos.telefone = telefone;
   for (const rede of ['instagram', 'facebook', 'linkedin', 'youtube', 'tiktok', 'google_business']) {
     const v = site.redes[rede] || (rede === 'instagram' ? obs.instagram : null);
     if (vazio(rede) && v) campos[rede] = v;
   }
 
+  // WhatsApp: o link do próprio site vale mais que tudo; depois o que a pesquisa achou;
+  // por último um celular do cadastro (fixo e 0800 não têm WhatsApp, salvo se a empresa divulga)
+  const doSite = site.whatsapp.find((w) => linkWhatsapp(w, { aceitaFixo: true }));
+  if (doSite && !whatsappConfirmado(lead.whatsapp_origem)) {
+    if (doSite !== lead.whatsapp || lead.whatsapp_origem !== ORIGEM_SITE) {
+      campos.whatsapp = doSite; campos.whatsapp_origem = ORIGEM_SITE;
+    }
+  } else if (vazio('whatsapp')) {
+    const daPesquisa = obs.whatsapp && linkWhatsapp(obs.whatsapp, { aceitaFixo: whatsappConfirmado(obs.whatsappOrigem) });
+    const celular = [campos.telefone, lead.telefone, ...site.telefones, ...obs.telefones].find((t) => tipoTelefone(t) === 'celular');
+    if (daPesquisa) { campos.whatsapp = obs.whatsapp; campos.whatsapp_origem = obs.whatsappOrigem; }
+    else if (celular) { campos.whatsapp = formatarTelefone(celular); campos.whatsapp_origem = ORIGEM_CELULAR; }
+  }
+
   // O que não tem campo próprio vai para as observações (se ainda não estiver lá)
   const observacoesExtras = [];
   const atual = String(lead.observacoes || '');
-  const telefoneFinal = campos.telefone || lead.telefone;
-  const zap = site.whatsapp.find((w) => w !== telefoneFinal);
-  if (zap && !atual.includes(zap)) observacoesExtras.push(`WhatsApp (site): ${zap}`);
+  const outrosZap = site.whatsapp.filter((w) => w !== (campos.whatsapp || lead.whatsapp));
+  if (outrosZap.length && !outrosZap.every((w) => atual.includes(w))) observacoesExtras.push(`Outros WhatsApp (site): ${outrosZap.join(', ')}`);
   const outrosEmails = emails.filter((e) => e !== (campos.email || lead.email));
   if (outrosEmails.length && !outrosEmails.every((e) => atual.includes(e))) observacoesExtras.push(`Outros e-mails (site): ${outrosEmails.join(', ')}`);
   if (site.cnpj && !atual.includes(site.cnpj)) observacoesExtras.push(`CNPJ (site): ${site.cnpj}`);
 
-  return { campos, observacoesExtras, preenchidos: Object.keys(campos).map((k) => ROTULOS[k] || k) };
+  const preenchidos = Object.keys(campos).filter((k) => ROTULOS[k]).map((k) => ROTULOS[k]);
+  return { campos, observacoesExtras, preenchidos };
 }
 
-module.exports = { extrairContatos, juntarContatos, contatosDasObservacoes, planoPreenchimento, formatarTelefone };
+module.exports = {
+  extrairContatos, juntarContatos, contatosDasObservacoes, planoPreenchimento, formatarTelefone,
+  tipoTelefone, linkWhatsapp, whatsappConfirmado, ORIGEM_SITE, ORIGEM_MANUAL, ORIGEM_CELULAR
+};

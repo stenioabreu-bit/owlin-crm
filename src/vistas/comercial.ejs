@@ -38,7 +38,7 @@
               <div class="mini quebra"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
               <div class="rodape-cartao">
                 <% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>" title="Nota da pesquisa: <%= l.nota %> de 100"><%= l.nota %></span><% } %>
-                <span class="mini"><%= l.telefone || l.email || 'sem contato' %></span>
+                <span class="mini"><%= l.whatsapp ? '💬 ' + l.whatsapp : l.telefone || l.email || 'sem contato' %></span>
               </div>
               <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
             </a>
@@ -98,9 +98,10 @@
             <div class="mini"><%= [l.empresa && l.nome ? l.nome : null, l.segmento, l.cidade].filter(Boolean).join(' · ') %></div>
           </td>
           <td class="mini">
-            <% if (l.telefone) { %><div><%= l.telefone %></div><% } %>
+            <% if (l.whatsapp) { %><div>💬 <%= l.whatsapp %></div><% } %>
+            <% if (l.telefone && l.telefone !== l.whatsapp) { %><div><%= l.telefone %></div><% } %>
             <% if (l.email) { %><div class="corta" title="<%= l.email %>"><%= l.email %></div><% } %>
-            <% if (!l.telefone && !l.email) { %>—<% } %>
+            <% if (!l.telefone && !l.whatsapp && !l.email) { %>—<% } %>
           </td>
           <td class="mini"><div class="corta" title="<%= l.site || '' %>"><%= l.site || '—' %></div></td>
           <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span></td>
@@ -133,7 +134,8 @@
     <div class="grade-form">
       <label>Nome do lead<input type="text" name="nome"></label>
       <label>Empresa<input type="text" name="empresa"></label>
-      <label>Telefone / WhatsApp<input type="text" name="telefone"></label>
+      <label>Telefone<input type="text" name="telefone"></label>
+      <label>WhatsApp<input type="text" name="whatsapp" placeholder="(DDD) 9XXXX-XXXX"></label>
       <label>E-mail<input type="email" name="email"></label>
       <label>Site<input type="text" name="site" placeholder="https://"></label>
       <label>Origem do lead<input type="text" name="origem" placeholder="indicação, anúncio, lista..."></label>
