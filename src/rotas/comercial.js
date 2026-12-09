@@ -31,7 +31,7 @@ const uploadPlanilha = multer({
 
 // Campos do lead que a importação pode preencher (ordem de exibição no mapeamento)
 const CAMPOS_LEAD = {
-  nome: 'Nome do lead', empresa: 'Empresa', telefone: 'Telefone', whatsapp: 'WhatsApp', email: 'E-mail', site: 'Site',
+  nome: 'Nome do lead', empresa: 'Empresa', cnpj: 'CNPJ', telefone: 'Telefone', whatsapp: 'WhatsApp', email: 'E-mail', site: 'Site',
   instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', youtube: 'YouTube',
   tiktok: 'TikTok', google_business: 'Google Business', rede_outra: 'Outra rede social',
   origem: 'Origem do lead', segmento: 'Segmento', cidade: 'Cidade', estado: 'UF', observacoes: 'Observações'
@@ -63,7 +63,7 @@ function normalizarChave(v) {
 function sugerirCampo(cabecalho) {
   const h = String(cabecalho).toLowerCase();
   const mapa = [
-    [/empresa|raz[aã]o|neg[oó]cio/, 'empresa'], [/nome|contato|respons/, 'nome'],
+    [/cnpj/, 'cnpj'], [/empresa|raz[aã]o|neg[oó]cio/, 'empresa'], [/nome|contato|respons/, 'nome'],
     [/whats|zap/, 'whatsapp'], [/telefone|fone|celular/, 'telefone'], [/e-?mail/, 'email'],
     [/site|url|dom[ií]nio|www/, 'site'], [/insta/, 'instagram'], [/face/, 'facebook'],
     [/linked/, 'linkedin'], [/youtube/, 'youtube'], [/tik/, 'tiktok'],
@@ -146,10 +146,10 @@ rotas.post('/comercial', requireNivel('equipe'), (req, res) => {
     return res.redirect('/comercial');
   }
   const r = db.prepare(`
-    INSERT INTO leads (nome, empresa, telefone, whatsapp, whatsapp_origem, email, site, instagram, facebook, linkedin, youtube, tiktok,
+    INSERT INTO leads (cnpj, nome, empresa, telefone, whatsapp, whatsapp_origem, email, site, instagram, facebook, linkedin, youtube, tiktok,
       google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(c.nome, c.empresa, c.telefone, c.whatsapp, c.whatsapp ? ORIGEM_MANUAL : null, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(c.cnpj, c.nome, c.empresa, c.telefone, c.whatsapp, c.whatsapp ? ORIGEM_MANUAL : null, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
     c.tiktok, c.google_business, c.rede_outra, c.origem, c.segmento, c.cidade, c.estado, c.observacoes,
     req.session.usuario.id);
   req.session.flash = 'Lead cadastrado.';
@@ -216,6 +216,9 @@ function montarLead(linha, cab, plano) {
       lead.whatsapp = null;
     }
   }
+  // CNPJ (coluna "CNPJ" de qualquer planilha) também vai para o campo próprio
+  const iCnpj = cab.findIndex((c) => /^cnpj$/i.test(String(c).trim()));
+  if (iCnpj >= 0 && chaveCnpj(linha[iCnpj])) lead.cnpj = String(linha[iCnpj]).trim();
   const obs = plano.extras
     .map((i) => [cab[i] || `Coluna ${i + 1}`, (linha[i] || '').trim()])
     .filter(([, v]) => v)
@@ -224,16 +227,45 @@ function montarLead(linha, cab, plano) {
   return lead;
 }
 
+// Chaves de duplicidade: e-mail, telefone, WhatsApp, site e CNPJ (RN-02)
+const chaveCnpj = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 14 ? 'cnpj:' + d : null; };
 function chavesLead(lead) {
-  return [lead.email, lead.telefone, lead.whatsapp, lead.site].filter(Boolean).map(normalizarChave);
+  return [...[lead.email, lead.telefone, lead.whatsapp, lead.site].filter(Boolean).map(normalizarChave), chaveCnpj(lead.cnpj)].filter(Boolean);
 }
 
+// chave → id do lead que já tem essa chave
 function chavesExistentes() {
-  const existentes = new Set();
-  for (const l of db.prepare('SELECT email, telefone, whatsapp, site FROM leads').all()) {
-    for (const v of [l.email, l.telefone, l.whatsapp, l.site]) if (v) existentes.add(normalizarChave(v));
+  const existentes = new Map();
+  for (const l of db.prepare('SELECT id, email, telefone, whatsapp, site, cnpj FROM leads').all()) {
+    for (const c of chavesLead(l)) if (!existentes.has(c)) existentes.set(c, l.id);
   }
   return existentes;
+}
+
+// Reimportação (RN-03, RN-04): o lead que já existe ganha os campos vazios; valor diferente vira alerta
+const CAMPOS_REIMPORTACAO = ['nome', 'empresa', 'cnpj', 'telefone', 'whatsapp', 'email', 'site', 'instagram', 'facebook', 'linkedin',
+  'youtube', 'tiktok', 'google_business', 'segmento', 'cidade', 'estado'];
+const comparavel = (v) => String(v || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[^a-z0-9@]/g, '');
+function completarExistente(id, novo, arquivo) {
+  const atual = db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+  if (!atual) return { completou: 0, alertas: 0 };
+  const sets = {}, alertas = [];
+  for (const c of CAMPOS_REIMPORTACAO) {
+    const v = novo[c];
+    if (!v) continue;
+    if (!atual[c]) { sets[c] = v; if (c === 'whatsapp') sets.whatsapp_origem = novo.whatsapp_origem || null; }
+    else if (comparavel(v) !== comparavel(atual[c])) alertas.push(`${CAMPOS_LEAD[c] || 'CNPJ'}: planilha "${v}", ficha "${atual[c]}"`);
+  }
+  const cols = Object.keys(sets);
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const alerta = alertas.length
+    ? [atual.alerta_importacao, `Reimportação em ${hoje}${arquivo ? ' (' + arquivo + ')' : ''}: ${alertas.join('; ')}`].filter(Boolean).join('\n').slice(-2000)
+    : atual.alerta_importacao;
+  if (cols.length || alertas.length) {
+    db.prepare(`UPDATE leads SET ${cols.map((c) => c + ' = ?, ').join('')}alerta_importacao = ?, atualizado_em = datetime('now','localtime') WHERE id = ?`)
+      .run(...cols.map((c) => sets[c]), alerta, id);
+  }
+  return { completou: cols.filter((c) => c !== 'whatsapp_origem').length ? 1 : 0, alertas: alertas.length ? 1 : 0 };
 }
 
 const temIdentificacao = (l) => l.nome || l.empresa || l.email || l.telefone || l.whatsapp || l.site;
@@ -251,10 +283,10 @@ function gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId
   // Importado entra na base comum (sem responsável), marcado com quem importou e o lote (RN-01, RN-05)
   const ins = db.prepare(`
     INSERT INTO leads (nome, empresa, telefone, whatsapp, whatsapp_origem, email, site, instagram, facebook, linkedin, youtube, tiktok,
-      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, importado_por, lote_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, importado_por, lote_id, cnpj)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  let importados = 0, duplicados = 0, vazios = 0;
+  let importados = 0, duplicados = 0, vazios = 0, completados = 0, comAlerta = 0;
   db.exec('BEGIN');
   try {
     const loteId = db.prepare('INSERT INTO lotes_importacao (arquivo, usuario_id) VALUES (?, ?)').run(arquivoOrigem || null, usuarioId).lastInsertRowid;
@@ -263,20 +295,27 @@ function gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId
       if (!temIdentificacao(lead)) { vazios++; continue; }
       if (pesquisa && arquivoOrigem) lead.observacoes = [`Planilha: ${arquivoOrigem}`, lead.observacoes].filter(Boolean).join('\n');
       const chaves = chavesLead(lead);
-      if (chaves.some((c) => existentes.has(c))) { duplicados++; continue; }
-      chaves.forEach((c) => existentes.add(c));
+      const jaExiste = chaves.find((c) => existentes.has(c));
+      if (jaExiste) {
+        duplicados++;
+        const r = completarExistente(existentes.get(jaExiste), lead, arquivoOrigem);
+        completados += r.completou; comAlerta += r.alertas;
+        continue;
+      }
       ins.run(lead.nome || null, lead.empresa || null, lead.telefone || null, lead.whatsapp || null, lead.whatsapp_origem || null,
         lead.email || null, lead.site || null,
         lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
         lead.google_business || null, lead.rede_outra || null, lead.origem || origem, lead.segmento || null,
-        lead.cidade || null, lead.estado || null, lead.observacoes || null, usuarioId, loteId);
+        lead.cidade || null, lead.estado || null, lead.observacoes || null, usuarioId, loteId, lead.cnpj || null);
+      const novoId = db.prepare('SELECT last_insert_rowid() AS id').get().id;
+      chaves.forEach((c) => existentes.set(c, novoId));
       importados++;
     }
     if (importados) db.prepare('UPDATE lotes_importacao SET total = ? WHERE id = ?').run(importados, loteId);
     else db.prepare('DELETE FROM lotes_importacao WHERE id = ?').run(loteId);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
-  return { importados, duplicados, vazios };
+  return { importados, duplicados, vazios, completados, comAlerta };
 }
 
 rotas.post('/comercial/importar', requireNivel('equipe'), uploadPlanilha.single('planilha'), (req, res) => {
@@ -343,8 +382,11 @@ rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) =
   const origem = pesquisa ? 'Pesquisa de leads' : null;
   const arquivoOrigem = String(req.body.nome_original || '').slice(0, 120);
 
-  const { importados, duplicados, vazios } = gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId: req.session.usuario.id });
-  req.session.flash = `Importação concluída: ${importados} lead(s) na base, ${duplicados} já existiam e foram ignorados, ${vazios} linha(s) vazia(s). Para trabalhar, peça uma carga em Minha fila.`;
+  const { importados, duplicados, vazios, completados, comAlerta } = gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId: req.session.usuario.id });
+  const sobreDuplicados = duplicados
+    ? `${duplicados} já existiam (não duplicaram${completados ? `; ${completados} ganharam dados que faltavam` : ''}${comAlerta ? `; ${comAlerta} com dados diferentes: veja o alerta na ficha` : ''})`
+    : 'nenhum repetido';
+  req.session.flash = `Importação concluída: ${importados} lead(s) na base, ${sobreDuplicados}, ${vazios} linha(s) vazia(s). Para trabalhar, peça uma carga em Minha fila.`;
   res.redirect(importados ? '/comercial/fila' : '/comercial');
 });
 
@@ -382,11 +424,11 @@ rotas.post('/comercial/:id(\\d+)', requireNivel('equipe'), (req, res, next) => {
   // WhatsApp mudado à mão passa a valer como informado pela equipe
   const origemZap = !c.whatsapp ? null : c.whatsapp === existe.whatsapp ? existe.whatsapp_origem : ORIGEM_MANUAL;
   db.prepare(`
-    UPDATE leads SET nome=?, empresa=?, telefone=?, whatsapp=?, whatsapp_origem=?, email=?, site=?, instagram=?, facebook=?, linkedin=?,
+    UPDATE leads SET cnpj=?, nome=?, empresa=?, telefone=?, whatsapp=?, whatsapp_origem=?, email=?, site=?, instagram=?, facebook=?, linkedin=?,
       youtube=?, tiktok=?, google_business=?, rede_outra=?, origem=?, segmento=?, cidade=?, estado=?,
       observacoes=?, responsavel_id=?, atualizado_em=datetime('now','localtime')
     WHERE id=?
-  `).run(c.nome, c.empresa, c.telefone, c.whatsapp, origemZap, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
+  `).run(c.cnpj, c.nome, c.empresa, c.telefone, c.whatsapp, origemZap, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
     c.tiktok, c.google_business, c.rede_outra, c.origem, c.segmento, c.cidade, c.estado, c.observacoes,
     responsavel, req.params.id);
   req.session.flash = 'Lead atualizado.';
@@ -423,6 +465,7 @@ rotas.post('/comercial/:id(\\d+)/validar', requireNivel('equipe'), async (req, r
     const plano = planoPreenchimento(lead, resultado.contatos, contatosDasObservacoes(lead.observacoes));
     const atualizado = { ...lead, ...plano.campos };
     const produtos = sugerirProdutos(resultado, atualizado);
+    if (!lead.cnpj && resultado.contatos && resultado.contatos.cnpj) { plano.campos.cnpj = resultado.contatos.cnpj; plano.preenchidos.push('CNPJ'); }
     const campos = Object.keys(plano.campos);
     const observacoes = plano.observacoesExtras.length
       ? [lead.observacoes, ...plano.observacoesExtras].filter(Boolean).join('\n') : lead.observacoes;
@@ -510,6 +553,13 @@ rotas.post('/comercial/:id(\\d+)/apresentacao/gerar', requireNivel('equipe'), as
     }
     res.redirect(`/comercial/${lead.id}#apresentacao`);
   } catch (e) { next(e); }
+});
+
+// Alerta da reimportação revisado
+rotas.post('/comercial/:id(\\d+)/alerta', requireNivel('equipe'), (req, res) => {
+  db.prepare('UPDATE leads SET alerta_importacao = NULL WHERE id = ?').run(req.params.id);
+  req.session.flash = 'Alerta da reimportação marcado como revisado.';
+  res.redirect(`/comercial/${req.params.id}`);
 });
 
 // ---- Contato validado pelo WhatsApp ----

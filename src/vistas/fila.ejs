@@ -101,20 +101,54 @@
   <p class="mini">Na base: <%= disponiveis %> leads disponíveis · em reciclagem: <%= reciclagem %> (voltam sozinhos para a base na data).</p>
 </section>
 
-<section class="cartao">
+<section class="cartao" id="sem-dono">
+  <h2>Retornos sem dono <span class="contagem-fila"><%= semDono.length %></span></h2>
+  <p class="mini">Retornos e tentativas vencidos há 2 dias ou mais, ou na fila de quem foi desativado. Passe para outra pessoa ou devolva para a base.</p>
+  <% if (!semDono.length) { %>
+    <p class="vazio">Nenhum retorno parado.</p>
+  <% } else { %>
+  <div class="tabela-rolavel">
+  <table>
+    <thead><tr><th>Lead</th><th>Com</th><th>Venceu em</th><th>Redistribuir</th></tr></thead>
+    <tbody>
+    <% for (const l of semDono) { %>
+      <tr>
+        <td><a href="/comercial/<%= l.id %>"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a></td>
+        <td class="mini"><%= l.responsavel %><%= l.responsavelAtivo ? '' : ' (desativado)' %></td>
+        <td class="mini atrasado"><%= dm(l.proxima_tentativa_em) %></td>
+        <td>
+          <form method="post" action="/comercial/<%= l.id %>/redistribuir" class="inline">
+            <input type="hidden" name="voltar" value="fila">
+            <select name="usuario_id" aria-label="Para quem">
+              <option value="">Devolver para a base</option>
+              <% for (const p of pessoas) { %><option value="<%= p.id %>"><%= p.nome %></option><% } %>
+            </select>
+            <button type="submit" class="botao mini-botao">Passar</button>
+          </form>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+
+<section class="cartao" id="lotes">
   <h2>Lotes importados</h2>
   <% if (!lotes.length) { %>
     <p class="vazio">Nenhuma importação ainda.</p>
   <% } else { %>
   <div class="tabela-rolavel">
   <table>
-    <thead><tr><th>Lote</th><th>Quem importou</th><th>Leads</th><th>Tratados</th><th>Não tratados</th><th>Perdidos</th></tr></thead>
+    <thead><tr><th>Lote</th><th>Quem importou</th><th>Leads</th><th>Tratados</th><th>Não tratados</th><th>Perdidos</th><th></th></tr></thead>
     <tbody>
     <% for (const lt of lotes) { %>
       <tr>
         <td><strong>#<%= lt.id %></strong> <span class="mini"><%= dm(lt.criado_em) %> · <%= lt.arquivo || 'sem nome' %></span></td>
         <td class="mini"><%= lt.quem || '—' %></td>
         <td><%= lt.leads %></td><td><%= lt.tratados %></td><td><%= lt.naoTratados %></td><td><%= lt.perdidos %></td>
+        <td><form method="post" action="/comercial/fila/lotes/<%= lt.id %>/retrabalhar" onsubmit="return confirm('Voltar para a base os leads parados e os perdidos que ainda dá para trabalhar deste lote?')"><button type="submit" class="botao mini-botao">Retrabalhar</button></form></td>
       </tr>
     <% } %>
     </tbody>

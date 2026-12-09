@@ -325,3 +325,64 @@ test('contador de horas, tempo por lead, metas e painel de vendas', async () => 
   await adm.post('/comercial/painel/metas', { usuario_id: String(amb.ids.equipe), remover: '1' });
   assert.strictEqual(amb.db.prepare('SELECT COUNT(*) AS n FROM metas_vendas WHERE usuario_id = ?').get(amb.ids.equipe).n, 0);
 });
+
+test('RN-02/03/04: duplicado pelo CNPJ; reimportação completa vazios e alerta o que mudou', async () => {
+  limpar();
+  const n = await amb.logado('equipe@teste.local');
+  const csv = (linhas) => {
+    const fd = new FormData();
+    fd.append('planilha', new Blob([Buffer.from(linhas.join('\n'))]), 'lista.csv');
+    return fd;
+  };
+  const importar = async (linhas) => {
+    const tela = await n.post('/comercial/importar', csv(linhas));
+    const arquivo = tela.texto.match(/name="arquivo" value="([^"]+)"/)[1];
+    return n.post('/comercial/importar/confirmar', { arquivo, nome_original: 'lista.csv', coluna_0: 'empresa', coluna_1: 'cnpj', coluna_2: 'email', coluna_3: 'cidade' });
+  };
+  await importar(['Empresa,CNPJ,E-mail,Cidade', 'Cnpj Fictícia,11.222.333/0001-81,,Cidade A']);
+  const id = amb.db.prepare('SELECT id, cnpj FROM leads').get();
+  assert.strictEqual(id.cnpj, '11.222.333/0001-81');
+  // Mesmo CNPJ sem pontuação, com e-mail novo e cidade diferente
+  await importar(['Empresa,CNPJ,E-mail,Cidade', 'Cnpj Fictícia Ltda,11222333000181,oi@cnpj-ficticia.invalid,Cidade B']);
+  assert.strictEqual(amb.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 1, 'não duplicou pelo CNPJ');
+  const l = amb.db.prepare('SELECT * FROM leads WHERE id = ?').get(id.id);
+  assert.strictEqual(l.email, 'oi@cnpj-ficticia.invalid', 'campo vazio completado');
+  assert.strictEqual(l.cidade, 'Cidade A', 'o que já tinha não muda');
+  assert.match(l.alerta_importacao, /Cidade: planilha "Cidade B", ficha "Cidade A"/);
+  assert.match(l.alerta_importacao, /Empresa: planilha "Cnpj Fictícia Ltda"/);
+  assert.match((await n.get(`/comercial/${l.id}`)).texto, /A reimportação trouxe dados diferentes/);
+  await n.post(`/comercial/${l.id}/alerta`, {});
+  assert.strictEqual(amb.db.prepare('SELECT alerta_importacao FROM leads WHERE id = ?').get(l.id).alerta_importacao, null);
+});
+
+test('RN-06 e RN-21: gestor retrabalha o lote e redistribui retorno parado', async () => {
+  limpar();
+  const lote = amb.db.prepare("INSERT INTO lotes_importacao (arquivo, total) VALUES ('lote.xlsx', 5)").run().lastInsertRowid;
+  const ins = amb.db.prepare('INSERT INTO leads (empresa, status, motivo_perda, responsavel_id, carregado_em, lote_id, reciclar_em) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const parado = ins.run('Parado', 'novo', null, amb.ids.equipe, '2026-01-01 10:00:00', lote, null).lastInsertRowid;
+  const reciclado = ins.run('Reciclado', 'perdido', 'Reciclagem: não quer agora', amb.ids.equipe, null, lote, '2027-06-01').lastInsertRowid;
+  const definitivo = ins.run('Faliu', 'perdido', 'Perda definitiva: faliu', amb.ids.equipe, null, lote, null).lastInsertRowid;
+  const inexistente = ins.run('Sem número', 'perdido', 'Número inexistente', amb.ids.equipe, null, lote, null).lastInsertRowid;
+  const conversa = ins.run('Conversando', 'em_contato', null, amb.ids.equipe, null, lote, null).lastInsertRowid;
+  const st = (id) => amb.db.prepare('SELECT status, responsavel_id FROM leads WHERE id = ?').get(id);
+
+  const n = await amb.logado('equipe@teste.local');
+  assert.strictEqual((await n.post(`/comercial/fila/lotes/${lote}/retrabalhar`, {})).status, 403);
+  const adm = await amb.logado('admin@teste.local');
+  await adm.post(`/comercial/fila/lotes/${lote}/retrabalhar`, {});
+  assert.deepStrictEqual({ ...st(parado) }, { status: 'novo', responsavel_id: null });
+  assert.deepStrictEqual({ ...st(reciclado) }, { status: 'novo', responsavel_id: null });
+  assert.strictEqual(st(definitivo).status, 'perdido');
+  assert.strictEqual(st(inexistente).status, 'perdido');
+  assert.deepStrictEqual({ ...st(conversa) }, { status: 'em_contato', responsavel_id: amb.ids.equipe });
+
+  // Retorno vencido há 3 dias: aparece para o gestor, que passa para outra pessoa
+  amb.db.prepare("UPDATE leads SET proxima_tentativa_em = date('now','localtime','-3 days') WHERE id = ?").run(conversa);
+  const tela = (await adm.get('/comercial/fila')).texto;
+  assert.match(tela, /Retornos sem dono/);
+  assert.match(tela, new RegExp(`/comercial/${conversa}/redistribuir`));
+  await adm.post(`/comercial/${conversa}/redistribuir`, { usuario_id: String(amb.ids.admin), voltar: 'fila' });
+  assert.strictEqual(st(conversa).responsavel_id, amb.ids.admin);
+  await adm.post(`/comercial/${conversa}/redistribuir`, { usuario_id: String(amb.ids.leitura) });
+  assert.strictEqual(st(conversa).responsavel_id, amb.ids.admin, 'leitura não recebe lead');
+});

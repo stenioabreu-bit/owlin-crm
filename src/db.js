@@ -457,6 +457,16 @@ if (db.prepare('SELECT COUNT(*) AS n FROM motivos_desqualificacao').get().n === 
     `);
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_leads_responsavel ON leads(responsavel_id)');
+  // CNPJ do lead (RN-02: duplicado também pelo CNPJ) e o alerta da reimportação com dados diferentes (RN-04)
+  if (!db.prepare('PRAGMA table_info(leads)').all().some((c) => c.name === 'cnpj')) {
+    garantirColuna('leads', 'cnpj', 'TEXT');
+    // Os importados antes guardam o CNPJ só nas observações ("CNPJ: ...")
+    for (const l of db.prepare("SELECT id, observacoes FROM leads WHERE observacoes LIKE '%CNPJ%'").all()) {
+      const m = /^CNPJ(?: \(site\))?: *(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})/m.exec(l.observacoes || '');
+      if (m) db.prepare('UPDATE leads SET cnpj = ? WHERE id = ?').run(m[1], l.id);
+    }
+  }
+  garantirColuna('leads', 'alerta_importacao', 'TEXT');
   // Perfil no time de vendas (RN-32): sdr | vendedor | gestor. "vendedor" é o cenário atual (híbrido).
   garantirColuna('usuarios', 'perfil_vendas', "TEXT NOT NULL DEFAULT 'vendedor'");
   // Tempo do lead: de abrir a ficha até tabular (RN-34)

@@ -21,6 +21,8 @@ rotas.get('/comercial/fila', (req, res) => {
     opcoes: fila.opcoesFiltro(),
     equipe: ehAdmin ? fila.resumoEquipe() : null,
     lotes: ehAdmin ? fila.resumoLotes() : null,
+    semDono: ehAdmin ? fila.retornosSemDono() : null,
+    pessoas: ehAdmin ? db.prepare("SELECT id, nome FROM usuarios WHERE ativo = 1 AND nivel != 'leitura' ORDER BY nome").all() : null,
     motivos: ehAdmin ? db.prepare('SELECT * FROM motivos_desqualificacao ORDER BY ativo DESC, nome').all() : null,
     reciclagem: db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'perdido' AND reciclar_em IS NOT NULL").get().n,
     F: fila
@@ -71,6 +73,23 @@ rotas.post('/comercial/:id(\\d+)/devolver', requireGestor, leadOu404, (req, res)
   db.prepare(`UPDATE leads SET responsavel_id = NULL, carga_id = NULL, carregado_em = NULL, atualizado_em = datetime('now','localtime') WHERE id = ?`).run(req.lead.id);
   req.session.flash = 'Lead devolvido para a base.';
   res.redirect(`/comercial/${req.lead.id}`);
+});
+
+// RN-21: o gestor passa o lead para outra pessoa (ou para a base)
+rotas.post('/comercial/:id(\\d+)/redistribuir', requireGestor, leadOu404, (req, res) => {
+  const para = Number(req.body.usuario_id) || null;
+  const r = fila.redistribuir(req.lead.id, para);
+  if (r.ok) auditar(req, 'redistribuiu lead', `${req.lead.empresa || req.lead.nome || '#' + req.lead.id} → ${para ? 'usuário ' + para : 'base'}`);
+  req.session.flash = r.ok ? (para ? 'Lead passado para a fila escolhida.' : 'Lead devolvido para a base.') : r.erro;
+  res.redirect(req.body.voltar === 'fila' ? '/comercial/fila#sem-dono' : `/comercial/${req.lead.id}`);
+});
+
+// RN-06: retrabalhar um lote
+rotas.post('/comercial/fila/lotes/:id(\\d+)/retrabalhar', requireGestor, (req, res) => {
+  const r = fila.retrabalharLote(Number(req.params.id));
+  auditar(req, 'retrabalhou lote', `lote #${req.params.id}: ${r.parados} parados e ${r.perdidos} perdidos de volta à base`);
+  req.session.flash = `Lote #${req.params.id}: ${r.parados} lead(s) parados e ${r.perdidos} perdido(s) voltaram para a base.`;
+  res.redirect('/comercial/fila#lotes');
 });
 
 // Reunião com o lead (RN-22 a RN-25)

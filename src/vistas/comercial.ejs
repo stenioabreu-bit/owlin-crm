@@ -50,6 +50,7 @@
                 <span class="mini"><%= l.whatsapp ? '💬 ' + l.whatsapp : l.telefone || l.email || 'sem contato' %></span>
               </div>
               <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
+              <% if (l.alerta_importacao) { %><div class="mini motivo-perda" title="A reimportação trouxe dados diferentes">⚠ revisar dados</div><% } %>
               <% if (l.status === 'perdido' && l.motivo_perda) { %><div class="mini motivo-perda"><%= l.motivo_perda %></div><% } %>
             </a>
           <% } %>

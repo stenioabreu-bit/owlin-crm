@@ -48,6 +48,13 @@
   const botaoEtapa = (st, texto, classe) => `<form method="post" action="/comercial/${lead.id}/status"><input type="hidden" name="status" value="${st}"><button type="submit" class="botao ${classe || ''}">${texto}</button></form>`;
   const botaoCliente = `<form method="post" action="/comercial/${lead.id}/converter" onsubmit="return confirm('Cadastrar este lead como cliente?')"><button type="submit" class="botao primario">🎉 Fechou: cadastrar como cliente</button></form>`;
 %>
+<% if (lead.alerta_importacao) { %>
+<div class="atencao-fila" id="alerta-importacao">
+  <strong>⚠ A reimportação trouxe dados diferentes dos da ficha.</strong> Confira e corrija em "Dados do lead" se for o caso:
+  <pre class="alerta-texto"><%= lead.alerta_importacao %></pre>
+  <% if (usuario.nivel !== 'leitura') { %><form method="post" action="/comercial/<%= lead.id %>/alerta"><button type="submit" class="botao mini-botao">Revisei</button></form><% } %>
+</div>
+<% } %>
 <% if (deOutro) { %><div class="atencao-fila">Este lead está na fila de <%= lead.responsavel %>: você vê, mas só a pessoa (ou o gestor) mexe nele.</div><% } %>
 <section class="cartao proximo-passo">
   <div class="etapas">
@@ -341,6 +348,7 @@
     <div class="grade-form">
       <label>Nome do lead<input type="text" name="nome" value="<%= lead.nome || '' %>"></label>
       <label>Empresa<input type="text" name="empresa" value="<%= lead.empresa || '' %>"></label>
+      <label>CNPJ<input type="text" name="cnpj" value="<%= lead.cnpj || '' %>" placeholder="00.000.000/0000-00"></label>
       <label>Telefone<input type="text" name="telefone" value="<%= lead.telefone || '' %>"></label>
       <label>WhatsApp<input type="text" name="whatsapp" value="<%= lead.whatsapp || '' %>" placeholder="(DDD) 9XXXX-XXXX">
         <% if (lead.whatsapp) { %><span class="mini"><%= lead.whatsapp_origem || 'origem desconhecida' %></span><% } %></label>

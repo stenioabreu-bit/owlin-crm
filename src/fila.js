@@ -381,7 +381,7 @@ function dossie(lead, promessas) {
 function converterEmCliente(lead, uid, { promessas } = {}) {
   if (lead.cliente_id) return { clienteId: lead.cliente_id, jaEra: true };
   const vendedor = lead.responsavel_id ? (db.prepare('SELECT nome FROM usuarios WHERE id = ?').get(lead.responsavel_id) || {}).nome : null;
-  const cnpj = linhaObs(lead.observacoes, 'CNPJ');
+  const cnpj = lead.cnpj || linhaObs(lead.observacoes, 'CNPJ');
   const razao = linhaObs(lead.observacoes, 'Razão social');
   const texto = dossie(lead, promessas);
   const r = db.prepare(`
@@ -397,6 +397,44 @@ function converterEmCliente(lead, uid, { promessas } = {}) {
   return { clienteId: r.lastInsertRowid };
 }
 
+// ---- RN-06: retrabalhar um lote ----
+// Volta para a base o que do lote ficou parado na fila de alguém (sem nenhuma tentativa) e os perdidos
+// que ainda podem ser trabalhados (reciclagem e desqualificação). Não mexe em perda definitiva,
+// número inexistente, nem em lead que virou cliente ou está em conversa.
+const PERDA_SEM_VOLTA = "(COALESCE(motivo_perda, '') LIKE 'Perda definitiva%' OR COALESCE(motivo_perda, '') = 'Número inexistente')";
+function retrabalharLote(loteId) {
+  const parados = db.prepare(`UPDATE leads SET responsavel_id = NULL, carga_id = NULL, carregado_em = NULL, proxima_tentativa_em = NULL,
+      atualizado_em = datetime('now','localtime')
+    WHERE lote_id = ? AND status IN ('novo','validado') AND responsavel_id IS NOT NULL
+      AND (ultima_tentativa_em IS NULL OR ultima_tentativa_em < COALESCE(carregado_em, ''))`).run(loteId).changes;
+  const perdidos = db.prepare(`UPDATE leads SET status = 'novo', motivo_perda = NULL, reciclar_em = NULL, responsavel_id = NULL,
+      carga_id = NULL, carregado_em = NULL, cadencia_inicio = NULL, proxima_tentativa_em = NULL, atualizado_em = datetime('now','localtime')
+    WHERE lote_id = ? AND status = 'perdido' AND cliente_id IS NULL AND NOT ${PERDA_SEM_VOLTA}`).run(loteId).changes;
+  return { parados, perdidos };
+}
+
+// ---- RN-21: retorno sem dono ----
+// Retorno/tentativa vencida há 2 dias ou mais, ou de quem foi desativado: o gestor redistribui.
+function retornosSemDono() {
+  return db.prepare(`
+    SELECT l.id, l.empresa, l.nome, l.proxima_tentativa_em, l.status, u.nome AS responsavel, u.ativo AS responsavelAtivo
+    FROM leads l JOIN usuarios u ON u.id = l.responsavel_id
+    WHERE l.status IN ${EM_ATIVOS} AND l.proxima_tentativa_em IS NOT NULL
+      AND (u.ativo = 0 OR date(l.proxima_tentativa_em) <= date('now','localtime','-2 days'))
+    ORDER BY l.proxima_tentativa_em LIMIT 100
+  `).all();
+}
+
+function redistribuir(leadId, paraUid) {
+  if (paraUid) {
+    const u = db.prepare("SELECT id FROM usuarios WHERE id = ? AND ativo = 1 AND nivel != 'leitura'").get(paraUid);
+    if (!u) return { ok: false, erro: 'Escolha uma pessoa ativa da equipe.' };
+  }
+  db.prepare(`UPDATE leads SET responsavel_id = ?, carga_id = NULL, carregado_em = CASE WHEN ? IS NULL THEN NULL ELSE datetime('now','localtime') END,
+    atualizado_em = datetime('now','localtime') WHERE id = ?`).run(paraUid || null, paraUid || null, leadId);
+  return { ok: true };
+}
+
 let relogio = null;
 function iniciarRelogio() {
   if (relogio) return;
@@ -408,5 +446,5 @@ function iniciarRelogio() {
 module.exports = {
   CARGA, MAX_ATIVOS, DIAS_SEM_TABULAR, TENTATIVAS_CICLO, MESES_RECICLAGEM, CADENCIA, CANAIS, RESULTADOS, SEM_DINHEIRO,
   aplicarRegras, ativosDe, ultimaCarga, bloqueioCarga, pedirCarga, pegarLead, naBase, cadencia, registrarTentativa,
-  motivosAtivos, desqualificar, DURACOES, reunioesDoLead, noShows, agendarReuniao, linkGoogleAgenda, marcarReuniao, converterEmCliente, dossie, conflito, filaDe, resumoEquipe, resumoLotes, opcoesFiltro, historico, anotarTentativa, iniciarRelogio
+  motivosAtivos, desqualificar, retrabalharLote, retornosSemDono, redistribuir, DURACOES, reunioesDoLead, noShows, agendarReuniao, linkGoogleAgenda, marcarReuniao, converterEmCliente, dossie, conflito, filaDe, resumoEquipe, resumoLotes, opcoesFiltro, historico, anotarTentativa, iniciarRelogio
 };
