@@ -11,7 +11,6 @@
       <a href="/comercial?ver=lista<%= q ? '&q=' + encodeURIComponent(q) : '' %>" class="<%= ver === 'lista' ? 'ativo' : '' %>">Lista</a>
     </div>
     <% if (podeEditar) { %>
-      <a class="botao" href="/prospeccao">🔎 Prospectar</a>
       <a class="botao" href="#importar">Importar planilha</a>
       <a class="botao primario" href="#novo">+ Novo lead</a>
     <% } %>
@@ -37,9 +36,9 @@
                data-id="<%= l.id %>" data-cliente="<%= l.cliente_id ? '1' : '' %>">
               <div class="linha-1">
                 <strong><%= l.empresa || l.nome || '(sem nome)' %></strong>
-                <% if (l.nota !== null) { %><span class="nota <%= l.nota >= 80 ? 'alta' : l.nota >= 50 ? 'media' : '' %>"><%= l.nota %></span><% } %>
+                <% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>" title="Nota da pesquisa: <%= l.nota %> de 100"><%= l.nota %></span><% } %>
               </div>
-              <div class="mini"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
+              <div class="mini quebra"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
               <div class="mini"><%= l.telefone || l.email || 'sem contato' %></div>
               <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
             </a>
@@ -82,7 +81,7 @@
   <% } else { %>
     <%
       // Nota da Pesquisa de Leads, quando o lead veio de lá (fica nas observações)
-      const notaDe = (l) => { const m = /^Nota: (\d+)/m.exec(l.observacoes || ''); return m ? Number(m[1]) : null; };
+      const notaDe = notaDoLead;
       const temNota = leads.some((l) => notaDe(l) !== null);
     %>
     <div class="tabela-rolavel">
@@ -93,7 +92,7 @@
         <% let prods = []; try { prods = JSON.parse(l.produtos_sugeridos || '[]'); } catch {} %>
         <% const nota = notaDe(l); %>
         <tr>
-          <% if (temNota) { %><td><% if (nota !== null) { %><span class="nota <%= nota >= 80 ? 'alta' : nota >= 50 ? 'media' : '' %>"><%= nota %></span><% } %></td><% } %>
+          <% if (temNota) { %><td><% if (nota !== null) { %><span class="nota <%= corNota(nota) %>" title="Nota da pesquisa: <%= nota %> de 100"><%= nota %></span><% } %></td><% } %>
           <td>
             <a href="/comercial/<%= l.id %>"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
             <div class="mini"><%= [l.empresa && l.nome ? l.nome : null, l.segmento, l.cidade].filter(Boolean).join(' · ') %></div>

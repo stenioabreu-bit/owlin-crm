@@ -39,7 +39,7 @@
       <tbody>
       <% for (const { lead, nota } of amostra) { %>
         <tr>
-          <% if (pesquisa) { %><td><strong><%= nota %></strong></td><% } %>
+          <% if (pesquisa) { %><td><% if (nota !== '' && !isNaN(Number(nota))) { %><span class="nota <%= corNota(Number(nota)) %>"><%= nota %></span><% } %></td><% } %>
           <td><%= lead.empresa || lead.nome || '—' %></td>
           <td class="mini"><%= lead.site || '—' %></td>
           <td><%= lead.cidade || '—' %></td>

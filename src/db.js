@@ -336,6 +336,14 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_parcelas_venc ON parcelas(vencimento)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_anexos_cliente ON anexos(cliente_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_adendos_cliente ON adendos(cliente_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status)');
+// Leads importados antes de 09/12/2026 tinham a origem "Pesquisa de leads (arquivo.xlsx)": passa a
+// "Pesquisa de leads" e o nome da planilha vai para as observações (nada se perde; roda uma vez só)
+db.exec(`
+  UPDATE leads SET
+    observacoes = 'Planilha: ' || substr(origem, 20, length(origem) - 20) || char(10) || COALESCE(observacoes, ''),
+    origem = 'Pesquisa de leads'
+  WHERE origem LIKE 'Pesquisa de leads (%)'
+`);
 // Verificação em duas etapas (TOTP)
 garantirColuna('usuarios', 'totp_segredo', 'TEXT');
 garantirColuna('usuarios', 'totp_ativo', 'INTEGER NOT NULL DEFAULT 0');
@@ -343,19 +351,6 @@ garantirColuna('usuarios', 'totp_ativo', 'INTEGER NOT NULL DEFAULT 0');
 // derruba todas as sessões abertas dele na próxima requisição.
 garantirColuna('usuarios', 'sessao_versao', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria(usuario_id)');
-// Chaves de envio: o programa "Pesquisa de Leads" manda os leads direto ao CRM com uma delas.
-// Só o hash fica guardado; a chave aparece uma vez, quando é criada.
-db.exec(`
-CREATE TABLE IF NOT EXISTS chaves_api (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
-  nome TEXT NOT NULL,
-  hash TEXT NOT NULL UNIQUE,
-  final TEXT NOT NULL,
-  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-  ultimo_uso TEXT,
-  revogada INTEGER NOT NULL DEFAULT 0
-)`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_auditoria_criado ON auditoria(criado_em)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_briefings_cliente ON briefings(cliente_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_tarefas_status ON tarefas(status)');

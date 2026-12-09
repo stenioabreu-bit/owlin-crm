@@ -4,6 +4,7 @@
 
 const dns = require('dns').promises;
 const net = require('net');
+const { extrairContatos, juntarContatos } = require('./contatos-site');
 
 const TEMPO_LIMITE = 12000;
 const BOTS_IA = ['GPTBot', 'ClaudeBot', 'Claude-Web', 'Google-Extended', 'PerplexityBot', 'anthropic-ai'];
@@ -127,7 +128,20 @@ async function validarSite(site) {
     }
   } catch { checks.robots_ia = { ok: null, detalhe: 'não foi possível verificar' }; }
 
-  return { ok: true, erro: null, checks };
+  // Contatos (e-mail, telefone, WhatsApp, redes): da página inicial e, se faltar e-mail ou
+  // telefone, da página de contato do próprio site
+  let contatos = extrairContatos(html, urlFinal);
+  const pagina = contatos.paginasContato[0];
+  if (pagina && (!contatos.emails.length || !(contatos.telefones.length || contatos.whatsapp.length))) {
+    try {
+      const r = await buscar(pagina);
+      await garantirHostPublico(new URL(r.url || pagina));
+      if (r.status < 400) contatos = juntarContatos(contatos, extrairContatos((await r.text()).slice(0, 500000), r.url || pagina));
+    } catch { /* sem a página de contato, fica o que veio da inicial */ }
+  }
+  delete contatos.paginasContato;
+
+  return { ok: true, erro: null, checks, contatos };
 }
 
 // Regras sinal → produto sugerido. Editáveis aqui; a tela mostra o porquê de cada sugestão.

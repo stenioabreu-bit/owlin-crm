@@ -76,6 +76,9 @@ app.locals.TIPOS_REUNIAO = {
   '90_dias': 'Reunião 90 dias', visita: 'Visita presencial', outro: 'Outro'
 };
 app.locals.STATUS_REUNIAO = { agendado: 'Agendado', realizado: 'Realizado', cancelado: 'Cancelado' };
+// Nota da Pesquisa de Leads (vem nas observações do lead) e a cor da faixa: 80+ verde, 50-79 amarela, até 49 vermelha
+app.locals.notaDoLead = (l) => { const m = /^Nota: (\d+)/m.exec((l && l.observacoes) || ''); return m ? Number(m[1]) : null; };
+app.locals.corNota = (n) => (n >= 80 ? 'verde' : n >= 50 ? 'amarela' : 'vermelha');
 app.locals.classificarNps = (n) => (n == null ? null : n >= 9 ? 'Promotor' : n >= 7 ? 'Neutro' : 'Detrator');
 app.locals.STATUS_PARCELA = { aberta: 'Em aberto', paga: 'Paga', renegociada: 'Renegociada', abonada: 'Abonada' };
 app.locals.TIPOS_ANEXO = { contrato: 'Contrato', adendo: 'Adendo', boleto: 'Boleto', comprovante: 'Comprovante', outro: 'Outro' };
@@ -105,8 +108,6 @@ app.use((req, res, next) => {
   next();
 });
 
-const prospeccao = require('./src/rotas/prospeccao');
-app.use(prospeccao.api); // o programa de pesquisa envia com chave própria, sem login
 app.use(require('./src/rotas/auth'));
 app.use(requireLogin); // tudo abaixo exige login
 app.use(require('./src/rotas/painel'));
@@ -124,7 +125,6 @@ app.use(require('./src/rotas/usuarios'));
 app.use(require('./src/rotas/conta'));
 app.use(require('./src/rotas/logs'));
 app.use(require('./src/rotas/pdf-builder'));
-app.use(prospeccao.paginas);
 
 app.use((req, res) => {
   res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' });

@@ -328,11 +328,13 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .tabela-leads td { vertical-align: middle; }
 .tabela-leads .corta { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nota {
-  display: inline-block; min-width: 38px; text-align: center; padding: 3px 8px; border-radius: 8px;
-  font-weight: 700; background: var(--f-neutro); color: #c8c8cf;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 22px;
+  padding: 0 7px; border-radius: 6px; font-size: 12px; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0;
 }
-.nota.alta { background: rgba(253, 227, 6, .15); color: var(--amarelo); }
-.nota.media { background: var(--f-aviso); color: var(--aviso); }
+.nota.verde { background: #3fa45b; color: #fff; }
+.nota.amarela { background: var(--amarelo); color: var(--preto); }
+.nota.vermelha { background: #d9463b; color: #fff; }
 
 /* Alternar Funil / Lista */
 .alternar { display: inline-flex; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 10px; padding: 3px; }
@@ -356,13 +358,15 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .etapa-ganho header { border-bottom-color: var(--ok); }
 .etapa-perdido header { border-bottom-color: var(--perigo); }
 .etapa-perdido { opacity: .75; }
-.cartoes-funil { display: flex; flex-direction: column; gap: 8px; padding: 10px; max-height: 70vh; overflow-y: auto; }
+.cartoes-funil { display: flex; flex-direction: column; gap: 8px; padding: 10px; max-height: 70vh; overflow-y: auto; overflow-x: hidden; }
 .cartao-lead { display: block; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; color: var(--texto); cursor: grab; }
 .cartao-lead:hover { text-decoration: none; border-color: #44454f; }
 .cartao-lead.arrastando { opacity: .4; }
 .cartao-lead .linha-1 { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 3px; }
-.cartao-lead .linha-1 strong { font-size: 14px; line-height: 1.3; }
-.cartao-lead .nota { min-width: 0; padding: 1px 7px; font-size: 12px; }
+.cartao-lead .linha-1 strong { font-size: 14px; line-height: 1.3; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.cartao-lead { min-width: 0; overflow: hidden; }
+.cartao-lead .mini { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cartao-lead .mini.quebra { white-space: normal; }
 .ver-mais { text-align: center; padding: 4px; }
 .vazio-coluna { text-align: center; padding: 14px 0; }
 
@@ -385,3 +389,8 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .passos-grandes { padding-left: 22px; margin: 0 0 10px; }
 .passos-grandes li { margin-bottom: 10px; padding-left: 4px; }
 .passos-grandes li::marker { color: var(--amarelo); font-weight: 700; }
+
+/* Ficha do lead: contatos achados no site */
+.achados { border: 1px solid var(--borda); border-radius: 12px; padding: 12px 16px; margin: 10px 0 16px; background: var(--cartao-2); }
+.achados h3 { margin-top: 0; }
+.achados dd { overflow-wrap: anywhere; }

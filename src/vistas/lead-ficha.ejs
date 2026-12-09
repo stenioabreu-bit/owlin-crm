@@ -4,6 +4,8 @@
   <div>
     <h1><%= lead.empresa || lead.nome || 'Lead' %></h1>
     <div class="mini">
+      <% const notaFicha = notaDoLead(lead); %>
+      <% if (notaFicha !== null) { %><span class="nota <%= corNota(notaFicha) %>" title="Nota da pesquisa: <%= notaFicha %> de 100">Nota <%= notaFicha %></span><% } %>
       <span class="badge lead-<%= lead.status %>"><%= STATUS_LEAD[lead.status] %></span>
       <% if (lead.origem) { %> · origem: <%= lead.origem %><% } %>
       <% if (lead.segmento) { %> · <%= lead.segmento %><% } %>
@@ -88,7 +90,25 @@
   <% if (!validacao) { %>
     <p class="vazio">Ainda não validado.</p>
   <% } else { %>
-    <p class="mini">Validado em <%= fmtData(lead.validado_em) %>.<%= validacao.erro ? ' ' + validacao.erro : '' %></p>
+    <p class="mini">Validado em <%= fmtData(lead.validado_em) %>.<%= validacao.erro ? ' ' + validacao.erro : '' %></p>
+    <% const ct = validacao.contatos; %>
+    <% if (ct) { const redes = Object.entries(ct.redes || {}); const ROT = { instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', google_business: 'Google Meu Negócio' }; %>
+      <div class="achados">
+        <h3>Achado no site</h3>
+        <% if (!ct.emails.length && !ct.telefones.length && !ct.whatsapp.length && !redes.length && !ct.cnpj) { %>
+          <p class="vazio">Nenhum contato no site.</p>
+        <% } else { %>
+          <dl class="detalhes">
+            <% if (ct.emails.length) { %><dt>E-mail</dt><dd><%= ct.emails.join(', ') %></dd><% } %>
+            <% if (ct.telefones.length) { %><dt>Telefone</dt><dd><%= ct.telefones.join(', ') %></dd><% } %>
+            <% if (ct.whatsapp.length) { %><dt>WhatsApp</dt><dd><%= ct.whatsapp.join(', ') %></dd><% } %>
+            <% for (const [k, v] of redes) { %><dt><%= ROT[k] || k %></dt><dd><a href="<%= v %>" target="_blank" rel="noopener noreferrer"><%= v.replace(/^https?:\/\//, '') %></a></dd><% } %>
+            <% if (ct.cnpj) { %><dt>CNPJ</dt><dd><%= ct.cnpj %></dd><% } %>
+          </dl>
+          <p class="mini">Os campos vazios do lead foram preenchidos com isso; o que já estava preenchido não muda.</p>
+        <% } %>
+      </div>
+    <% } %>
     <div class="duas-colunas">
       <div>
         <h3>Checagens</h3>

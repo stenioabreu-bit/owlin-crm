@@ -8,6 +8,7 @@ const XLSX = require('xlsx');
 const { db, dirDados } = require('../db');
 const { requireNivel } = require('../auth');
 const { validarSite, sugerirProdutos, ROTULOS_CHECKS } = require('../validador-site');
+const { contatosDasObservacoes, planoPreenchimento } = require('../contatos-site');
 
 const rotas = express.Router();
 
@@ -210,15 +211,7 @@ function chavesExistentes() {
 
 const temIdentificacao = (l) => l.nome || l.empresa || l.email || l.telefone || l.site;
 
-// Planilha da pesquisa recebida pela API: confere o formato e grava
-function importarPesquisa(caminho, { nomeArquivo, usuarioId }) {
-  const linhas = lerPlanilha(caminho);
-  if (linhas.length < 2 || !ehPesquisa(linhas[0])) return null;
-  const plano = planoPesquisa(linhas[0]);
-  return gravarLeads(linhas, plano, { pesquisa: true, origem: 'Pesquisa de leads', arquivoOrigem: String(nomeArquivo || '').slice(0, 120), usuarioId });
-}
-
-// Grava as linhas da planilha como leads (sem duplicar). Usado pela tela e pela API da prospecção.
+// Grava as linhas da planilha como leads (sem duplicar).
 function gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId }) {
   const cab = linhas[0];
   // Na pesquisa, entra da menor para a maior nota: a lista mostra os mais recentes primeiro,
@@ -377,15 +370,24 @@ rotas.post('/comercial/:id(\\d+)/validar', requireNivel('equipe'), async (req, r
   if (!lead) return next();
   try {
     const resultado = await validarSite(lead.site);
-    const produtos = sugerirProdutos(resultado, lead);
+    // Completa o cadastro com o que achou no site e nas observações da pesquisa (só campos vazios)
+    const plano = planoPreenchimento(lead, resultado.contatos, contatosDasObservacoes(lead.observacoes));
+    const atualizado = { ...lead, ...plano.campos };
+    const produtos = sugerirProdutos(resultado, atualizado);
+    const campos = Object.keys(plano.campos);
+    const observacoes = plano.observacoesExtras.length
+      ? [lead.observacoes, ...plano.observacoesExtras].filter(Boolean).join('\n') : lead.observacoes;
     db.prepare(`
       UPDATE leads SET validacao = ?, validado_em = datetime('now','localtime'), produtos_sugeridos = ?,
-        status = CASE WHEN status = 'novo' THEN 'validado' ELSE status END
+        ${campos.map((c) => `${c} = ?, `).join('')}observacoes = ?,
+        status = CASE WHEN status = 'novo' THEN 'validado' ELSE status END,
+        atualizado_em = datetime('now','localtime')
       WHERE id = ?
-    `).run(JSON.stringify(resultado), JSON.stringify(produtos), lead.id);
+    `).run(JSON.stringify(resultado), JSON.stringify(produtos), ...campos.map((c) => plano.campos[c]), observacoes, lead.id);
+    const completou = plano.preenchidos.length ? ` Preenchido: ${plano.preenchidos.join(', ')}.` : ' Nenhum dado novo para preencher.';
     req.session.flash = resultado.erro
-      ? 'Validação concluída: ' + resultado.erro
-      : 'Validação concluída. Veja os resultados e os produtos sugeridos.';
+      ? 'Validação concluída: ' + resultado.erro + completou
+      : 'Validação concluída.' + completou + ' Veja as checagens e os produtos sugeridos.';
   } catch (e) {
     req.session.flash = 'A validação falhou: ' + String(e.message || e).slice(0, 150);
   }
@@ -418,4 +420,4 @@ rotas.post('/comercial/:id(\\d+)/excluir', requireNivel('admin'), (req, res) => 
 });
 
 module.exports = rotas;
-module.exports.importarPesquisa = importarPesquisa;
+

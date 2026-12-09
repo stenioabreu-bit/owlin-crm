@@ -82,13 +82,6 @@ O caminho do lead até virar cliente, no estilo do Odoo CRM: **Novo → Validado
 - **Ficha do lead:** a barra de etapas no topo e o quadro **Próximo passo** dizem o que fazer e trazem o botão certo: validar o site, chamar no WhatsApp, "Fiz o contato", **Montar apresentação** (abre o PDF Builder já com empresa, segmento e cidade), "Enviei a proposta" e **Fechou: cadastrar como cliente**.
 - **Importar planilha:** a planilha da Pesquisa de Leads é reconhecida sozinha (nota, análise, CNPJ e o resto vão para as observações). Outras planilhas vêm com as colunas sugeridas. Duplicados (mesmo e-mail, telefone ou site) não entram.
 
-#### Prospecção
-A pesquisa de empresas (programa *Pesquisa de Leads*, do projeto pesquisa-com-agentes) roda no computador, porque usa navegador, a base de CNPJ da Receita (~6 GB) e horas de processamento. O CRM recebe o resultado:
-1. Em **Prospecção**, crie uma **chave de envio** (aparece uma vez; dá para revogar).
-2. No programa, em *Configurações → Enviar ao CRM*, cole o endereço do CRM e a chave.
-3. Em *Planilhas*, clique em **Enviar ao CRM**: os leads entram na coluna *Novo* do funil.
-A chave envia em nome de quem a criou e para de funcionar se essa pessoa for desativada, virar Leitura ou revogar a chave. A tela mostra os últimos envios e quantos leads da pesquisa estão em cada etapa.
-
 #### Tarefas
 Kanban Criada → Em andamento → Finalizada, com prioridade, prazo, cliente e responsável.
 
