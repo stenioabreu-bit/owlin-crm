@@ -30,12 +30,22 @@ test('nota com cor por faixa: 80+ verde, 50-79 amarela, até 49 vermelha', async
 test('arrastar no funil muda a etapa (JSON) e a ficha mostra o próximo passo', async () => {
   const id = novoLead('Arrasto Fictício', 'Nota: 70');
   const n = await amb.logado('equipe@teste.local');
-  const r = await fetch(`${amb.base}/comercial/${id}/status`, {
+  const mover = (status) => fetch(`${amb.base}/comercial/${id}/status`, {
     method: 'POST',
     headers: { cookie: n.cookie(), 'sec-fetch-site': 'same-origin', accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
-    body: 'status=em_contato'
+    body: 'status=' + status
   });
-  assert.deepStrictEqual(await r.json(), { ok: true, status: 'em_contato' });
+  // Sem nenhum contato registrado, "Em contato" pede a tabulação (não fica "Em contato" com 0 de 8)
+  let r = await mover('em_contato');
+  assert.strictEqual(r.status, 409);
+  assert.strictEqual((await r.json()).tabular, true);
+  assert.strictEqual(amb.db.prepare('SELECT status FROM leads WHERE id = ?').get(id).status, 'novo');
+  // O diálogo do funil registra a tentativa e volta para o funil
+  r = await n.post(`/comercial/${id}/tentativa`, { canal: 'ligacao', resultado: 'contato_realizado', falou_com: 'Ana, recepção', voltar: '/comercial?de=meus' });
+  assert.strictEqual(r.local, '/comercial?de=meus');
+  assert.strictEqual(amb.db.prepare('SELECT status FROM leads WHERE id = ?').get(id).status, 'em_contato');
+  assert.deepStrictEqual(await (await mover('proposta')).json(), { ok: true, status: 'proposta' });
+  assert.deepStrictEqual(await (await mover('em_contato')).json(), { ok: true, status: 'em_contato' }, 'voltar com contato já feito pode');
   const ficha = (await n.get(`/comercial/${id}`)).texto;
   assert.match(ficha, /Próximo passo/);
   assert.match(ficha, new RegExp(`action="/comercial/${id}/apresentacao"`), 'botão de montar a apresentação');

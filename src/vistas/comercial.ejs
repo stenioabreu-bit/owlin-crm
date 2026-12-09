@@ -36,19 +36,26 @@
     <% for (const [st, dica] of Object.entries(ETAPAS)) { const col = colunas[st]; %>
       <section class="coluna-funil etapa-<%= st %>" data-status="<%= st %>">
         <header>
-          <div class="titulo-etapa"><span><%= STATUS_LEAD[st] %></span><span class="contagem"><%= col.total %></span></div>
+          <div class="titulo-etapa"><span><%= ETAPAS_LEAD[st] %></span><span class="contagem"><%= col.total %></span></div>
           <div class="dica-etapa"><%= dica %></div>
         </header>
         <div class="cartoes-funil">
           <% for (const l of col.leads) { %>
             <a class="cartao-lead" href="/comercial/<%= l.id %>" draggable="<%= podeEditar ? 'true' : 'false' %>"
-               data-id="<%= l.id %>" data-cliente="<%= l.cliente_id ? '1' : '' %>">
+               data-id="<%= l.id %>" data-cliente="<%= l.cliente_id ? '1' : '' %>" data-nome="<%= l.empresa || l.nome || 'lead' %>">
               <strong class="nome-lead"><%= l.empresa || l.nome || '(sem nome)' %></strong>
               <div class="mini quebra"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
               <div class="rodape-cartao">
                 <% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>" title="Nota da pesquisa: <%= l.nota %> de 100"><%= l.nota %></span><% } %>
                 <span class="mini"><%= l.whatsapp ? '💬 ' + l.whatsapp : l.telefone || l.email || 'sem contato' %></span>
               </div>
+              <% if (l.cad) { %>
+                <div class="cadencia-cartao" title="Tentativas da cadência neste ciclo e a próxima data">
+                  <span><%= l.cad.feitas %> de <%= l.cad.maximo %></span>
+                  <% if (l.prox) { %><span class="<%= l.prox.atrasado ? 'prox-atrasada' : 'prox-ok' %>"><%= l.prox.texto %></span>
+                  <% } else if (st === 'validado') { %><span class="prox-ok">primeiro contato</span><% } %>
+                </div>
+              <% } %>
               <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
               <% if (l.alerta_importacao) { %><div class="mini motivo-perda" title="A reimportação trouxe dados diferentes">⚠ revisar dados</div><% } %>
               <% if (l.status === 'perdido' && l.motivo_perda) { %><div class="mini motivo-perda"><%= l.motivo_perda %></div><% } %>
@@ -62,11 +69,36 @@
       </section>
     <% } %>
   </div>
-  <% if (podeEditar) { %><p class="mini">Dica: arraste um cartão para outra coluna para mudar a etapa.<% if (usuario.nivel === 'admin') { %> Para excluir vários leads de uma vez, use a <a href="/comercial?ver=lista">Lista</a>.<% } %></p><% } %>
+  <p class="mini legenda-funil"><span class="prox-ok">Amarelo</span> = próxima tentativa no prazo · <span class="prox-atrasada">Vermelho</span> = atrasada · "3 de 8" = tentativas da cadência</p>
+  <% if (podeEditar) { %>
+  <dialog id="tabular-funil" class="janela">
+    <form method="post" class="formulario">
+      <h2>Registrar tentativa</h2>
+      <p class="mini" data-explica></p>
+      <input type="hidden" name="voltar" value="<%= url() %>">
+      <div class="grade-form">
+        <label>Canal
+          <select name="canal" required><% for (const [k, v] of Object.entries(CANAIS)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+        </label>
+        <label>Resultado
+          <select name="resultado" required><% for (const [k, v] of Object.entries(RESULTADOS_CONTATO)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+        </label>
+        <label>Retorno em <span class="mini" data-obrigatorio>(obrigatório em "Pediu retorno")</span><input type="datetime-local" name="retorno"></label>
+        <label>Falou com<input type="text" name="falou_com" maxlength="120" placeholder="Ex.: Marcos, sócio"></label>
+        <label class="col-4">Observação<input type="text" name="observacao" maxlength="1000"></label>
+      </div>
+      <div class="acoes">
+        <button type="submit" class="botao primario">Registrar tentativa</button>
+        <button type="button" class="botao" data-fechar>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+  <% } %>
+  <% if (podeEditar) { %><p class="mini">Dica: arraste um cartão para outra coluna para mudar a etapa. Para "Em contato" e "Follow-up", o sistema pede a tabulação do contato (e a data do retorno).<% if (usuario.nivel === 'admin') { %> Para excluir vários leads de uma vez, use a <a href="/comercial?ver=lista">Lista</a>.<% } %></p><% } %>
 <% } else { %>
 
 <div class="grade-resumo">
-  <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
+  <% for (const [v, r] of Object.entries(ETAPAS_LEAD)) { %>
     <a class="cartao-resumo" href="<%= url({ ver: 'lista', status: v }) %>">
       <div class="numero"><%= porStatus[v] || 0 %></div>
       <div class="rotulo"><%= r %></div>
@@ -81,7 +113,7 @@
     <input type="text" name="q" value="<%= q %>" placeholder="Buscar por nome, empresa, e-mail, site ou telefone">
     <select name="status">
       <option value="">Todos os status</option>
-      <% for (const [v, r] of Object.entries(STATUS_LEAD)) { %>
+      <% for (const [v, r] of Object.entries(ETAPAS_LEAD)) { %>
         <option value="<%= v %>" <%= status === v ? 'selected' : '' %>><%= r %></option>
       <% } %>
     </select>
@@ -128,7 +160,7 @@
             <% if (!l.telefone && !l.whatsapp && !l.email) { %>—<% } %>
           </td>
           <td class="mini"><div class="corta" title="<%= l.site || '' %>"><%= l.site || '—' %></div></td>
-          <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span><% if (l.status === 'perdido' && l.motivo_perda) { %><div class="mini motivo-perda"><%= l.motivo_perda %></div><% } %></td>
+          <td><span class="badge lead-<%= l.etapa %>"><%= ETAPAS_LEAD[l.etapa] %></span><% if (l.status === 'perdido' && l.motivo_perda) { %><div class="mini motivo-perda"><%= l.motivo_perda %></div><% } %></td>
           <td class="mini"><%= l.responsavel || 'na base' %></td>
           <td class="mini"><%= prods.length ? prods.map(p => p.produto).join(', ') : (l.validado_em ? '—' : 'não validado') %></td>
         </tr>

@@ -5,7 +5,7 @@
   const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
   const p = pendencias;
   const cartoes = [
-    { n: p.retornos, href: '/agenda', rotulo: 'Retornos para fazer', acao: 'Clientes esperando o seu contato hoje', tipo: 'urgente' },
+    { n: p.retornos, href: '/agenda', rotulo: 'Retornos para fazer', acao: 'Clientes e leads esperando o seu contato hoje', tipo: 'urgente' },
     { n: p.parcelasAtrasadas, href: '/financeiro', rotulo: 'Parcelas atrasadas', acao: 'Cobrar ou renegociar no Financeiro', tipo: 'urgente' },
     { n: p.reunioesHoje, href: '/reunioes', rotulo: 'Reuniões hoje', acao: 'Confira a pauta antes de começar', tipo: 'pede-acao' },
     { n: p.tarefas, href: '/tarefas', rotulo: 'Suas tarefas abertas', acao: 'Mova para "Em andamento" ou finalize', tipo: 'pede-acao' },

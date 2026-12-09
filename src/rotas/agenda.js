@@ -3,6 +3,8 @@
 const express = require('express');
 const { db } = require('../db');
 const { tentativasSemRetorno } = require('../util');
+const { ehGestor } = require('../auth');
+const fila = require('../fila');
 
 const rotas = express.Router();
 
@@ -83,8 +85,14 @@ rotas.get('/agenda', (req, res) => {
     ORDER BY co.fim ASC
   `).all();
 
+  // Follow-up dos leads (retorno combinado ou cadência): o gestor vê os da equipe; os demais, os seus
+  const fu = fila.followUps(ehGestor(req.session.usuario) ? null : req.session.usuario.id);
+  const em7 = db.prepare("SELECT date('now','localtime','+7 days') AS d").get().d;
+  const leadsRetorno = [...fu.grupos.atrasados, ...fu.grupos.hoje];
+  const leadsFuturos = fu.grupos.proximos.filter((l) => l.prox.data <= em7);
+
   res.render('agenda', {
-    titulo: 'Agenda do dia', ativo: 'agenda',
+    titulo: 'Agenda do dia', ativo: 'agenda', leadsRetorno, leadsFuturos, gestor: ehGestor(req.session.usuario),
     retornos, retornosFuturos, tentativas, briefings, vencendo, reunioesHoje, semContato
   });
 });

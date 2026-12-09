@@ -5,11 +5,10 @@
   <% if (titulo === 'Link inválido') { %>
     <div class="alerta">Este link de redefinição é inválido, já foi usado ou expirou. Peça um novo.</div>
   <% } %>
-  <p>O sistema roda localmente e não envia e-mail. Para redefinir sua senha:</p>
+  <p>O CRM não envia e-mail. Para redefinir sua senha:</p>
   <ol class="lista-passos">
-    <li>Peça a um <strong>administrador</strong> do sistema: na tela Usuários, ele gera um link de redefinição para você (válido por 1 hora).</li>
-    <li>Se você é o único administrador, rode no computador do servidor, dentro da pasta do sistema:
-      <code>node redefinir-senha.js seu-email</code> — o link aparece no terminal.</li>
+    <li>Peça a um <strong>administrador</strong>: na tela Usuários, ele gera um link de redefinição para você (vale por 1 hora).</li>
+    <li>Se você é o único administrador, peça a quem cuida da hospedagem do CRM para gerar o link pelo terminal do servidor.</li>
   </ol>
   <p class="centro"><a class="botao largo" href="/login">Voltar ao login</a></p>
 </div>

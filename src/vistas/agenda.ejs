@@ -50,11 +50,11 @@
 <div class="duas-colunas">
 <section class="cartao">
   <h2>Retornos para hoje ou atrasados</h2>
-  <% if (retornos.length === 0) { %>
+  <% if (retornos.length === 0 && leadsRetorno.length === 0) { %>
     <p class="vazio">Nenhum retorno pendente.</p>
   <% } else { %>
     <table>
-      <thead><tr><th>Cliente</th><th>Prometido para</th><th>Origem</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
+      <thead><tr><th>Cliente ou lead</th><th>Prometido para</th><th>Origem</th><% if (podeEditar) { %><th></th><% } %></tr></thead>
       <tbody>
       <% for (const r of retornos) { %>
         <tr>
@@ -71,14 +71,25 @@
           <% } %>
         </tr>
       <% } %>
+      <% for (const l of leadsRetorno) { %>
+        <tr>
+          <td><a href="/comercial/<%= l.id %>#tentativas"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a> <span class="badge lead-follow_up">Lead</span><% if (gestor && l.responsavel) { %><div class="mini">com <%= l.responsavel %></div><% } %></td>
+          <td><span class="<%= l.prox.atrasado ? 'prox-atrasada' : '' %>"><%= l.prox.texto.replace(' · atrasado', '') %></span><% if (l.prox.atrasado) { %> <span class="badge integ-erro">atrasado</span><% } %></td>
+          <td class="mini"><%= l.tipo === 'retorno' ? 'Retorno combinado' : l.tipo === 'negociar' ? 'Quer negociar' : 'Cadência' %> · tentativa <%= Math.min(l.cad.feitas + 1, l.cad.maximo) %> de <%= l.cad.maximo %></td>
+          <% if (podeEditar) { %><td><a class="botao mini-botao" href="/comercial/<%= l.id %>#tentativas">Registrar</a></td><% } %>
+        </tr>
+      <% } %>
       </tbody>
     </table>
   <% } %>
-  <% if (retornosFuturos.length > 0) { %>
+  <% if (retornosFuturos.length > 0 || leadsFuturos.length > 0) { %>
     <h3>Próximos 7 dias</h3>
     <p class="mini">
       <% for (const r of retornosFuturos) { %>
         <a href="/clientes/<%= r.cliente_id %>#interacoes"><%= r.cliente %></a> (<%= fmtData(r.retorno_em) %>)<br>
+      <% } %>
+      <% for (const l of leadsFuturos) { %>
+        <a href="/comercial/<%= l.id %>#tentativas"><%= l.empresa || l.nome || '(sem nome)' %></a> <span class="mini">(lead · <%= l.prox.texto %>)</span><br>
       <% } %>
     </p>
   <% } %>

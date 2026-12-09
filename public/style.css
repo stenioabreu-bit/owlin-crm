@@ -344,7 +344,7 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .cabecalho .acoes { margin-top: 0; flex-wrap: wrap; align-items: center; }
 
 /* Funil (kanban por etapa) */
-.funil { display: grid; grid-template-columns: repeat(6, minmax(160px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.funil { display: grid; grid-template-columns: repeat(7, minmax(160px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
 .coluna-funil { background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; min-height: 200px; transition: border-color .15s; }
 .coluna-funil.alvo { border-color: var(--amarelo); background: rgba(253, 227, 6, .04); }
 .coluna-funil header { padding: 12px 14px 10px; border-bottom: 2px solid var(--borda); }
@@ -354,6 +354,7 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .etapa-novo header { border-bottom-color: #6c6c76; }
 .etapa-validado header { border-bottom-color: var(--azul); }
 .etapa-em_contato header { border-bottom-color: var(--aviso); }
+.etapa-follow_up header { border-bottom-color: var(--amarelo); }
 .etapa-proposta header { border-bottom-color: var(--roxo); }
 .etapa-ganho header { border-bottom-color: var(--ok); }
 .etapa-perdido header { border-bottom-color: var(--perigo); }
@@ -448,3 +449,24 @@ form.expediente.pausado { border-color: var(--aviso); }
 .indicador .numero { font-size: 20px; font-weight: 700; }
 .indicador .rotulo { font-size: 12px; color: var(--texto-suave); }
 .alerta-texto { white-space: pre-wrap; font: inherit; font-size: 13px; margin: 8px 0; }
+
+/* Follow-up: etapa calculada (validado/em contato com data marcada) */
+.badge.lead-follow_up { background: rgba(253, 227, 6, .14); color: var(--amarelo); }
+.cartao-lead .cadencia-cartao { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--borda); font-size: 12px; }
+.prox-ok { color: var(--amarelo); font-weight: 600; }
+.prox-atrasada { color: var(--perigo); font-weight: 600; }
+dialog.janela { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 14px; padding: 20px; width: min(720px, 94vw); }
+dialog.janela::backdrop { background: rgba(0, 0, 0, .6); }
+dialog.janela h2 { margin-top: 0; }
+.passos-cadencia { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.passo-cadencia { width: 112px; border: 1px solid var(--borda); border-radius: 12px; padding: 8px 10px; background: var(--cartao-2); }
+.passo-cadencia strong { display: block; }
+.passo-cadencia.feito strong { color: var(--ok); }
+.passo-cadencia.proxima { border-color: var(--amarelo); }
+.passo-cadencia.proxima strong { color: var(--amarelo); }
+.passo-cadencia.atrasada { border-color: var(--perigo); }
+.passo-cadencia.atrasada strong { color: var(--perigo); }
+.passo-cadencia.depois strong { color: var(--texto-suave); }
+.resumo-lead { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 6px 0 12px; }
+.resumo-lead .numero { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.abas-fila { margin-bottom: 16px; }

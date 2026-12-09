@@ -107,9 +107,9 @@ rotas.post('/verificar-2fa', (req, res, next) => {
   });
 });
 
-// Esqueceu a senha: como o app é local e não envia e-mail, a redefinição é por
-// link gerado por um administrador (tela Usuários) ou pelo script
-// redefinir-senha.js rodado no próprio PC do servidor.
+// Esqueceu a senha: o app não envia e-mail; a redefinição é por link gerado por
+// um administrador (tela Usuários) ou pelo script redefinir-senha.js, rodado no
+// terminal do servidor (no PC: na pasta do sistema; na Railway: railway ssh).
 rotas.get('/esqueci-senha', (req, res) => {
   res.render('esqueci-senha', { titulo: 'Esqueceu sua senha' });
 });

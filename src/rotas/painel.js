@@ -1,10 +1,13 @@
 const express = require('express');
 const { db } = require('../db');
+const { ehGestor } = require('../auth');
+const fila = require('../fila');
 
 const rotas = express.Router();
 
 rotas.get('/', (req, res) => {
   const n = (sql) => db.prepare(sql).get().n;
+  const gestor = ehGestor(req.session.usuario);
   const resumo = {
     clientesAtivos: n("SELECT COUNT(*) AS n FROM clientes WHERE status = 'ativo'"),
     clientesTotal: n('SELECT COUNT(*) AS n FROM clientes'),
@@ -33,7 +36,10 @@ rotas.get('/', (req, res) => {
   const pendencias = {
     retornos: n(`SELECT COUNT(*) AS n FROM interacoes i JOIN clientes cl ON cl.id = i.cliente_id
       WHERE i.retorno_em IS NOT NULL AND i.retorno_concluido = 0
-        AND i.retorno_em <= date('now', 'localtime') AND cl.status != 'encerrado'`),
+        AND i.retorno_em <= date('now', 'localtime') AND cl.status != 'encerrado'`)
+      // + follow-up dos leads vencendo hoje ou atrasado (o gestor conta os da equipe; os demais, os seus)
+      + db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${fila.EM_FOLLOW_UP} AND date(proxima_tentativa_em) <= date('now','localtime')
+        ${gestor ? '' : 'AND responsavel_id = ?'}`).get(...(gestor ? [] : [req.session.usuario.id])).n,
     tarefas: db.prepare(`SELECT COUNT(*) AS n FROM tarefas WHERE status != 'finalizada' AND usuario_id = ?`)
       .get(req.session.usuario.id).n,
     reunioesHoje: n("SELECT COUNT(*) AS n FROM reunioes WHERE status = 'agendado' AND data = date('now', 'localtime')")

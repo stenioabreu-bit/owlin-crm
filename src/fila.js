@@ -14,6 +14,14 @@ const DIAS_SEM_DINHEIRO = 30;     // RN-14a: follow-up de quem quer negociar
 const ATIVOS = ['novo', 'validado', 'em_contato', 'proposta'];
 const EM_ATIVOS = `('${ATIVOS.join("','")}')`;
 
+// Follow-up: etapa do funil calculada, não gravada. É o lead validado ou em contato que tem data
+// marcada (retorno combinado ou próxima tentativa da cadência). Proposta tem a data da reunião: fica em Proposta.
+const EM_FOLLOW_UP = "status IN ('validado','em_contato') AND proxima_tentativa_em IS NOT NULL";
+const ETAPA_SQL = `CASE WHEN ${EM_FOLLOW_UP} THEN 'follow_up' ELSE status END`;
+const ETAPAS = { novo: 'Novo', validado: 'Validado', em_contato: 'Em contato', follow_up: 'Follow-up', proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido' };
+const etapaDe = (l) => (['validado', 'em_contato'].includes(l.status) && l.proxima_tentativa_em ? 'follow_up' : l.status);
+const hojeLocal = () => db.prepare("SELECT date('now','localtime') AS d").get().d;
+
 const CANAIS = { ligacao: 'Ligação', whatsapp: 'WhatsApp', email: 'E-mail', redes: 'Redes sociais', presencial: 'Presencial' };
 // RN-18
 const RESULTADOS = {
@@ -125,6 +133,48 @@ function cadencia(lead) {
 }
 
 const somarDias = (dataHora, dias) => db.prepare("SELECT date(?, ?) AS d").get(dataHora, `+${dias} days`).d;
+const diasEntre = (a, b) => db.prepare('SELECT CAST(julianday(date(?)) - julianday(date(?)) AS INTEGER) AS n').get(b, a).n;
+
+// "D7" quando a próxima data cai num dia da cadência contado do início do ciclo
+function diaCadencia(lead) {
+  if (!lead.cadencia_inicio || !lead.proxima_tentativa_em) return null;
+  const d = diasEntre(lead.cadencia_inicio, lead.proxima_tentativa_em) + 1;
+  return CADENCIA.includes(d) ? 'D' + d : null;
+}
+
+// A próxima data do lead para mostrar: "15/12 14h", "D4 · 14/12", atrasada ou não
+function proximaDoLead(lead, hoje = hojeLocal()) {
+  const p = lead.proxima_tentativa_em;
+  if (!p) return null;
+  const data = p.slice(0, 10), dm = data.split('-').reverse().slice(0, 2).join('/');
+  const hora = p.length > 10 ? ' ' + p.slice(11, 13) + 'h' + (p.slice(14, 16) !== '00' ? p.slice(14, 16) : '') : '';
+  const dia = diaCadencia(lead);
+  const atrasado = data < hoje;
+  return { data, atrasado, hoje: data === hoje, dia, texto: (dia && !hora ? dia + ' · ' : '') + dm + hora + (atrasado ? ' · atrasado' : '') };
+}
+
+// Retorno combinado (o último contato pediu retorno para essa data) ou tentativa da cadência
+function tipoFollowUp(lead) {
+  if (!lead.proxima_tentativa_em) return null;
+  const u = db.prepare('SELECT resultado, retorno_em FROM tentativas_contato WHERE lead_id = ? ORDER BY id DESC LIMIT 1').get(lead.id);
+  if (u && u.resultado === 'pediu_retorno' && u.retorno_em === lead.proxima_tentativa_em) return 'retorno';
+  if (lead.observacoes && lead.observacoes.includes(`(follow-up em ${lead.proxima_tentativa_em.slice(0, 10).split('-').reverse().join('/')})`)) return 'negociar';
+  return 'cadencia';
+}
+
+// As 8 tentativas do ciclo: feitas (com o resultado), a próxima e as que vêm depois (datas sugeridas)
+function passosCadencia(lead) {
+  const feitas = lead.cadencia_inicio
+    ? db.prepare('SELECT resultado, criado_em FROM tentativas_contato WHERE lead_id = ? AND criado_em >= ? ORDER BY id').all(lead.id, lead.cadencia_inicio)
+    : [];
+  const inicio = lead.cadencia_inicio || hojeLocal();
+  return CADENCIA.map((d, i) => {
+    if (i < feitas.length) return { d: 'D' + d, situacao: 'feito', data: feitas[i].criado_em.slice(0, 10), resultado: feitas[i].resultado };
+    const sugerida = somarDias(inicio, d - 1);
+    if (i === feitas.length) return { d: 'D' + d, situacao: 'proxima', data: (lead.proxima_tentativa_em || sugerida).slice(0, 10), hora: (lead.proxima_tentativa_em || '').slice(11, 16) };
+    return { d: 'D' + d, situacao: 'depois', data: sugerida };
+  });
+}
 
 // Normaliza "2026-12-15T14:30" ou "2026-12-15" do formulário
 function dataHoraValida(v) {
@@ -138,23 +188,26 @@ function reciclar(leadId, motivo) {
 }
 
 // RN-17 a RN-20: registra a tentativa e aplica o resultado. Devolve a mensagem para o vendedor.
-function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno, duracao }) {
+function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno, duracao, falouCom }) {
   if (!CANAIS[canal]) return { ok: false, erro: 'Escolha o canal do contato.' };
   if (!RESULTADOS[resultado]) return { ok: false, erro: 'Escolha o resultado do contato.' };
   const retornoEm = dataHoraValida(retorno);
   if (resultado === 'pediu_retorno' && !retornoEm) return { ok: false, erro: 'Informe a data do retorno combinado.' };
   if (resultado === 'agendou' && !(retornoEm && retornoEm.length > 10)) return { ok: false, erro: 'Informe o dia e a hora da reunião.' };
   const obs = String(observacao || '').trim().slice(0, 1000) || null;
+  const falou = String(falouCom || '').trim().slice(0, 120) || null;
 
   const t = agora();
-  db.prepare('INSERT INTO tentativas_contato (lead_id, usuario_id, canal, resultado, observacao, retorno_em, criado_em, duracao_seg) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(lead.id, uid, canal, resultado, obs, retornoEm, t, duracao || null);
+  // previsto_em: a data que esta tentativa atende (para medir retorno feito no prazo)
+  const tid = db.prepare('INSERT INTO tentativas_contato (lead_id, usuario_id, canal, resultado, observacao, retorno_em, criado_em, duracao_seg, falou_com, previsto_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(lead.id, uid, canal, resultado, obs, retornoEm, t, duracao || null, falou, lead.proxima_tentativa_em || null).lastInsertRowid;
   const inicio = lead.cadencia_inicio || t;
   // Quem tabula um lead da base passa a ser o responsável por ele
   db.prepare(`UPDATE leads SET ultima_tentativa_em = ?, cadencia_inicio = ?, responsavel_id = COALESCE(responsavel_id, ?),
     status = CASE WHEN status = 'novo' THEN 'validado' ELSE status END, atualizado_em = ? WHERE id = ?`)
     .run(t, inicio, uid, t, lead.id);
   const c = cadencia({ ...lead, cadencia_inicio: inicio, proxima_tentativa_em: null });
+  db.prepare('UPDATE tentativas_contato SET ordem_ciclo = ? WHERE id = ?').run(c.feitas, tid); // "3 de 8"
 
   const mover = (status) => db.prepare(`UPDATE leads SET status = ?, motivo_perda = NULL, reciclar_em = NULL WHERE id = ? AND status IN ('novo','validado','em_contato')`).run(status, lead.id);
   const proxima = (d) => db.prepare('UPDATE leads SET proxima_tentativa_em = ? WHERE id = ?').run(d, lead.id);
@@ -185,6 +238,21 @@ function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno, 
   db.prepare(`UPDATE leads SET status = 'perdido', motivo_perda = ?, reciclar_em = NULL, proxima_tentativa_em = NULL WHERE id = ?`)
     .run(('Perda definitiva' + (obs ? ': ' + obs : '')).slice(0, 200), lead.id);
   return { ok: true, msg: 'Perda definitiva registrada. O lead não volta para a base.' };
+}
+
+// Follow-up de quem trabalha o lead (uid) ou da equipe toda (uid null): atrasados, de hoje e próximos
+function followUps(uid) {
+  const hoje = hojeLocal();
+  const leads = db.prepare(`SELECT l.*, u.nome AS responsavel FROM leads l LEFT JOIN usuarios u ON u.id = l.responsavel_id
+    WHERE ${EM_FOLLOW_UP.replace(/status|proxima_tentativa_em/g, 'l.$&')}${uid ? ' AND l.responsavel_id = ?' : ''}
+    ORDER BY l.proxima_tentativa_em`).all(...(uid ? [uid] : []));
+  const nota = (l) => { const m = /^Nota: (\d+)/m.exec(l.observacoes || ''); return m ? Number(m[1]) : null; };
+  const grupos = { atrasados: [], hoje: [], proximos: [] };
+  for (const l of leads) {
+    const item = { ...l, nota: nota(l), cad: cadencia(l), prox: proximaDoLead(l, hoje), tipo: tipoFollowUp(l) };
+    grupos[item.prox.atrasado ? 'atrasados' : item.prox.hoje ? 'hoje' : 'proximos'].push(item);
+  }
+  return { grupos, total: leads.length };
 }
 
 // RN-13 a RN-14a
@@ -220,7 +288,7 @@ function filaDe(uid) {
   const nota = (l) => { const m = /^Nota: (\d+)/m.exec(l.observacoes || ''); return m ? Number(m[1]) : null; };
   const grupos = { hoje: [], novos: [], depois: [] };
   for (const l of leads) {
-    const item = { ...l, nota: nota(l), cad: cadencia(l) };
+    const item = { ...l, nota: nota(l), cad: cadencia(l), etapa: etapaDe(l) };
     const prox = l.proxima_tentativa_em ? l.proxima_tentativa_em.slice(0, 10) : null;
     item.atrasado = !!prox && prox < hoje;
     if (prox && prox <= hoje) grupos.hoje.push(item);
@@ -444,6 +512,7 @@ function iniciarRelogio() {
 }
 
 module.exports = {
+  EM_FOLLOW_UP, ETAPA_SQL, ETAPAS, etapaDe, proximaDoLead, tipoFollowUp, passosCadencia, diaCadencia, followUps,
   CARGA, MAX_ATIVOS, DIAS_SEM_TABULAR, TENTATIVAS_CICLO, MESES_RECICLAGEM, CADENCIA, CANAIS, RESULTADOS, SEM_DINHEIRO,
   aplicarRegras, ativosDe, ultimaCarga, bloqueioCarga, pedirCarga, pegarLead, naBase, cadencia, registrarTentativa,
   motivosAtivos, desqualificar, retrabalharLote, retornosSemDono, redistribuir, DURACOES, reunioesDoLead, noShows, agendarReuniao, linkGoogleAgenda, marcarReuniao, converterEmCliente, dossie, conflito, filaDe, resumoEquipe, resumoLotes, opcoesFiltro, historico, anotarTentativa, iniciarRelogio

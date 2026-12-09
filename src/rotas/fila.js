@@ -11,8 +11,9 @@ rotas.get('/comercial/fila', (req, res) => {
   fila.aplicarRegras();
   const uid = req.session.usuario.id;
   const ehAdmin = ehGestor(req.session.usuario);
+  const followUp = fila.followUps(uid);
   res.render('fila', {
-    titulo: 'Minha fila', ativo: 'fila',
+    titulo: 'Minha fila', ativo: 'fila', aba: req.query.aba === 'follow-up' ? 'follow-up' : 'fila', followUp,
     minha: fila.filaDe(uid),
     ativos: fila.ativosDe(uid),
     ultima: fila.ultimaCarga(uid),
@@ -47,11 +48,14 @@ const leadOu404 = (req, res, next) => {
 
 rotas.post('/comercial/:id(\\d+)/tentativa', requireNivel('equipe'), leadOu404, (req, res) => {
   const r = fila.registrarTentativa(req.lead, req.session.usuario.id, {
-    canal: req.body.canal, resultado: req.body.resultado, observacao: req.body.observacao, retorno: req.body.retorno,
+    canal: req.body.canal, resultado: req.body.resultado, observacao: req.body.observacao, retorno: req.body.retorno, falouCom: req.body.falou_com,
     duracao: require('../vendas').tempoNaFicha(req.session, req.lead.id)
   });
   req.session.flash = r.ok ? r.msg : r.erro;
-  res.redirect(req.body.voltar === 'fila' && r.ok ? '/comercial/fila' : `/comercial/${req.lead.id}#tentativas`);
+  // Volta para onde a tentativa foi registrada (fila, aba Follow-up ou funil); com erro, para a ficha
+  const voltar = String(req.body.voltar || '');
+  const destino = voltar === 'fila' ? '/comercial/fila' : /^\/comercial(\/fila)?(\?[\w=&%.+-]*)?$/.test(voltar) ? voltar : null;
+  res.redirect(r.ok && destino ? destino : `/comercial/${req.lead.id}${r.ok ? '' : '?tabular=' + encodeURIComponent(req.body.resultado || '')}#tentativas`);
 });
 
 rotas.post('/comercial/:id(\\d+)/desqualificar', requireNivel('equipe'), leadOu404, (req, res) => {

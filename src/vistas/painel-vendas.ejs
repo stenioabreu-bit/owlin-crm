@@ -8,7 +8,10 @@
     ['Conversão da reunião', ind.conversao == null ? '—' : ind.conversao + '%'],
     ['Ciclo de venda', ind.cicloDias == null ? '—' : ind.cicloDias + ' dias'],
     ['Ticket médio', moeda(ind.ticket)],
-    ['Horas trabalhadas', duracao(ind.horas)], ['Horas por carga', duracao(ind.horasPorCarga)], ['Tempo por lead', duracao(ind.tempoLead)]
+    ['Horas trabalhadas', duracao(ind.horas)], ['Horas por carga', duracao(ind.horasPorCarga)], ['Tempo por lead', duracao(ind.tempoLead)],
+    ['Retornos no prazo', ind.retornosPrevistos ? `${ind.retornosNoPrazo} de ${ind.retornosPrevistos} (${ind.retornosPct}%)` : '—'],
+    ['Leads em cadência (agora)', ind.emCadencia],
+    ['Chegaram à 8ª tentativa', ind.oitava]
   ];
 %>
 <header class="cabecalho">
@@ -70,5 +73,5 @@
   <% } %>
 </section>
 <% } %>
-<p class="mini">Agendamentos contam quando a reunião é marcada; shows e no-shows, quando são registrados. Horas vêm do contador de expediente (barra lateral); tempo por lead é de abrir a ficha até tabular.</p>
+<p class="mini">Agendamentos contam quando a reunião é marcada; shows e no-shows, quando são registrados. Retornos no prazo: tentativas que atendiam uma data marcada (retorno combinado ou cadência) feitas até essa data. Leads em cadência: os que estão em Follow-up agora. Horas vêm do contador de expediente (barra lateral); tempo por lead é de abrir a ficha até tabular.</p>
 <%- include('partials/rodape') %>

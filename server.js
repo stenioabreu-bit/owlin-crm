@@ -8,7 +8,9 @@ const { SQLiteStore, contexto, requireLogin } = require('./src/auth');
 const { cabecalhosSeguranca, protecaoCsrf, auditoriaEscritas } = require('./src/seguranca');
 
 const app = express();
+app.disable('x-powered-by'); // não anuncia o framework nas respostas
 const PORTA = process.env.PORTA || process.env.PORT || 3000; // PORT: definida pela hospedagem (Railway)
+const emProducao = process.env.NODE_ENV === 'production' || !!(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
 app.set('trust proxy', 1); // IP real quando atrás do túnel/proxy
 app.use(cabecalhosSeguranca);
 
@@ -22,8 +24,9 @@ app.use(session({
   secret: segredoSessao,
   resave: false,
   saveUninitialized: false,
-  // secure 'auto': cookie só trafega por HTTPS quando o acesso é por HTTPS (hospedagem/túnel)
-  cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 12 * 3600 * 1000 }
+  // Na hospedagem (Railway, sempre HTTPS atrás do proxy) o cookie é sempre Secure;
+  // no computador fica 'auto' (Secure só quando o acesso é por HTTPS, ex.: túnel)
+  cookie: { httpOnly: true, sameSite: 'lax', secure: emProducao ? true : 'auto', maxAge: 12 * 3600 * 1000 }
 }));
 app.use(contexto);
 app.use(protecaoCsrf);
@@ -91,7 +94,7 @@ app.locals.STATUS_LEAD = {
   proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido'
 };
 
-Object.assign(app.locals, (({ CANAIS, RESULTADOS }) => ({ CANAIS_CONTATO: CANAIS, RESULTADOS_CONTATO: RESULTADOS }))(require('./src/fila')));
+Object.assign(app.locals, (({ CANAIS, RESULTADOS, ETAPAS }) => ({ CANAIS_CONTATO: CANAIS, RESULTADOS_CONTATO: RESULTADOS, ETAPAS_LEAD: ETAPAS }))(require('./src/fila')));
 Object.assign(app.locals, (({ ehGestor, podeFechar }) => ({ ehGestor, podeFechar }))(require('./src/auth')));
 app.locals.PERFIS_VENDAS = { sdr: 'SDR', vendedor: 'Vendedor', gestor: 'Gestor' };
 // Regras automáticas da fila (lead parado volta para a base, reciclagem vencida volta como novo)

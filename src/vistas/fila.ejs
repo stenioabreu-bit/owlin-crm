@@ -14,6 +14,53 @@
   </div>
 </header>
 
+<div class="alternar abas-fila">
+  <a href="/comercial/fila" class="<%= aba === 'fila' ? 'ativo' : '' %>">Fila</a>
+  <a href="/comercial/fila?aba=follow-up" class="<%= aba === 'follow-up' ? 'ativo' : '' %>">Follow-up (<%= followUp.total %>)<% if (followUp.grupos.atrasados.length) { %> <span>· <%= followUp.grupos.atrasados.length %> atrasado<%= followUp.grupos.atrasados.length > 1 ? 's' : '' %></span><% } %></a>
+</div>
+
+<% if (aba === 'follow-up') { %>
+<%
+  const blocosFU = [
+    ['atrasados', 'Atrasados', 'A data passou: faça hoje e registre o resultado.'],
+    ['hoje', 'Hoje', 'Retornos combinados e tentativas da cadência marcados para hoje.'],
+    ['proximos', 'Próximos', 'O que está marcado para os próximos dias.']
+  ];
+  const TIPO_FU = { retorno: 'Retorno combinado', cadencia: 'Cadência', negociar: 'Quer negociar' };
+%>
+<div class="grade-resumo">
+  <% for (const [chave, titulo] of blocosFU) { %><div class="cartao-resumo"><div class="numero <%= chave === 'atrasados' && followUp.grupos.atrasados.length ? 'prox-atrasada' : '' %>"><%= followUp.grupos[chave].length %></div><div class="rotulo"><%= titulo %></div></div><% } %>
+</div>
+<% for (const [chave, titulo, dica] of blocosFU) { const lista = followUp.grupos[chave]; %>
+<section class="cartao">
+  <h2><%= titulo %> <span class="contagem-fila"><%= lista.length %></span></h2>
+  <p class="mini"><%= dica %></p>
+  <% if (!lista.length) { %>
+    <p class="vazio"><%= chave === 'atrasados' ? 'Nenhum follow-up atrasado.' : chave === 'hoje' ? 'Nada marcado para hoje.' : 'Nada marcado para frente.' %></p>
+  <% } else { %>
+  <div class="tabela-rolavel">
+  <table>
+    <thead><tr><th>Nota</th><th>Lead</th><th>Contato</th><th>Tipo</th><th>Tentativas</th><th>Quando</th></tr></thead>
+    <tbody>
+    <% for (const l of lista.slice(0, 200)) { %>
+      <tr>
+        <td><% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>"><%= l.nota %></span><% } %></td>
+        <td><a href="/comercial/<%= l.id %>#tentativas"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
+          <div class="mini"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') %></div></td>
+        <td class="mini"><%= contato(l) %></td>
+        <td class="mini"><%= TIPO_FU[l.tipo] %></td>
+        <td class="mini"><%= l.cad.feitas %> de <%= l.cad.maximo %></td>
+        <td class="mini <%= l.prox.atrasado ? 'atrasado' : '' %>"><strong class="<%= l.prox.atrasado ? 'prox-atrasada' : 'prox-ok' %>"><%= l.prox.texto %></strong></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+<% } %>
+<% } else { %>
+
 <div class="grade-resumo">
   <div class="cartao-resumo"><div class="numero"><%= minha.grupos.hoje.length %></div><div class="rotulo">Para hoje</div></div>
   <div class="cartao-resumo"><div class="numero"><%= minha.grupos.novos.length %></div><div class="rotulo">Sem tentativa</div></div>
@@ -67,7 +114,7 @@
         <td><a href="/comercial/<%= l.id %>#tentativas"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
           <div class="mini"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') %></div></td>
         <td class="mini"><%= contato(l) %></td>
-        <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span></td>
+        <td><span class="badge lead-<%= l.etapa %>"><%= ETAPAS_LEAD[l.etapa] %></span></td>
         <td class="mini"><%= l.cad.feitas %> de <%= l.cad.maximo %></td>
         <td class="mini <%= l.atrasado ? 'atrasado' : '' %>"><%= l.proxima_tentativa_em ? dm(l.proxima_tentativa_em) + (l.atrasado ? ' (atrasada)' : '') : '—' %></td>
       </tr>
@@ -79,7 +126,9 @@
 </section>
 <% } %>
 
-<% if (equipe) { %>
+<% } %>
+
+<% if (equipe && aba === 'fila') { %>
 <section class="cartao">
   <h2>Equipe (visão do gestor)</h2>
   <div class="tabela-rolavel">

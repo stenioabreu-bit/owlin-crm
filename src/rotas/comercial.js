@@ -84,12 +84,13 @@ const ETAPAS = {
   novo: 'Confira o site e a nota. Os bons, valide.',
   validado: 'Lead bom: faça o primeiro contato.',
   em_contato: 'Conversando: monte a apresentação.',
+  follow_up: 'Retorno combinado ou próxima tentativa, com data.',
   proposta: 'Proposta enviada: feche o negócio.',
   ganho: 'Fechou: cadastre como cliente.',
   perdido: 'Fica guardado para outra hora.'
 };
 const POR_COLUNA = 40;
-const STATUS_LEAD_ROTULO = { novo: 'Novo', validado: 'Validado', em_contato: 'Em contato', proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido' };
+const STATUS_LEAD_ROTULO = fila.ETAPAS;
 
 rotas.get('/comercial', (req, res) => {
   const q = (req.query.q || '').trim();
@@ -109,26 +110,32 @@ rotas.get('/comercial', (req, res) => {
     const like = `%${q}%`;
     params.push(like, like, like, like, like, like, like, like);
   }
-  if (status && ver === 'lista') { sql += ' AND l.status = ?'; params.push(status); }
+  if (status && ver === 'lista') { sql += ` AND (${fila.ETAPA_SQL.replace(/(status|proxima_tentativa_em)/g, 'l.$1')}) = ?`; params.push(status); }
   sql += ' ORDER BY l.id DESC';
   if (ver === 'lista') sql += ' LIMIT 300';
-  const leads = db.prepare(sql).all(...params).map((l) => ({ ...l, nota: notaDe(l) }));
+  const leads = db.prepare(sql).all(...params).map((l) => ({ ...l, nota: notaDe(l), etapa: fila.etapaDe(l) }));
   const porStatus = {};
   const filtroDe = de === 'meus' ? ' WHERE responsavel_id = ?' : de === 'base' ? ' WHERE responsavel_id IS NULL'
     : gestor ? '' : ' WHERE (responsavel_id IS NULL OR responsavel_id = ?)';
   const pFiltro = de === 'meus' || (de === 'todos' && !gestor) ? [req.session.usuario.id] : [];
-  for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM leads${filtroDe} GROUP BY status`).all(...pFiltro)) porStatus[r.status] = r.n;
+  for (const r of db.prepare(`SELECT ${fila.ETAPA_SQL} AS status, COUNT(*) AS n FROM leads${filtroDe} GROUP BY 1`).all(...pFiltro)) porStatus[r.status] = r.n;
 
   // Funil: uma coluna por etapa, maiores notas primeiro
   const colunas = {};
   if (ver === 'funil') {
     for (const st of Object.keys(ETAPAS)) {
-      const da = leads.filter((l) => l.status === st)
-        .sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1) || b.id - a.id);
-      colunas[st] = { total: da.length, leads: da.slice(0, POR_COLUNA) };
+      const da = leads.filter((l) => l.etapa === st);
+      // Follow-up: a data mais próxima (e as atrasadas) primeiro; nas outras, maiores notas primeiro
+      if (st === 'follow_up') da.sort((a, b) => a.proxima_tentativa_em.localeCompare(b.proxima_tentativa_em));
+      else da.sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1) || b.id - a.id);
+      const hoje = db.prepare("SELECT date('now','localtime') AS d").get().d;
+      // Mini-resumo do cartão: tentativas da cadência e a próxima data (só de quem está na fila de alguém)
+      const mostrar = da.slice(0, POR_COLUNA).map((l) => (l.responsavel_id && ['validado', 'em_contato', 'follow_up'].includes(st)
+        ? { ...l, cad: fila.cadencia(l), prox: fila.proximaDoLead(l, hoje) } : l));
+      colunas[st] = { total: da.length, leads: mostrar };
     }
   }
-  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, de, gestor, porStatus, ver, colunas, ETAPAS, largo: ver === 'funil' });
+  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, de, gestor, porStatus, ver, colunas, ETAPAS, CANAIS: fila.CANAIS, largo: ver === 'funil' });
 });
 
 // ---- Cadastro manual ----
@@ -412,6 +419,8 @@ rotas.get('/comercial/:id(\\d+)', (req, res, next) => {
     titulo: lead.empresa || lead.nome || 'Lead', ativo: 'comercial',
     lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD, apresentacao, problemasPrevistos, bibliotecaPronta,
     tentativas: fila.historico(lead.id), cad: fila.cadencia(lead), reunioes: fila.reunioesDoLead(lead.id), motivos: fila.motivosAtivos(), F: fila,
+    etapa: fila.etapaDe(lead), prox: fila.proximaDoLead(lead), tipoFollowUp: fila.tipoFollowUp(lead), passos: fila.passosCadencia(lead),
+    tabular: fila.RESULTADOS[req.query.tabular] ? req.query.tabular : null,
     importadoPor: lead.importado_por ? (db.prepare('SELECT nome FROM usuarios WHERE id = ?').get(lead.importado_por) || {}).nome : null
   });
 });
@@ -436,19 +445,33 @@ rotas.post('/comercial/:id(\\d+)', requireNivel('equipe'), (req, res, next) => {
 });
 
 rotas.post('/comercial/:id(\\d+)/status', requireNivel('equipe'), (req, res) => {
-  const status = ['novo', 'validado', 'em_contato', 'proposta', 'ganho', 'perdido'].includes(req.body.status) ? req.body.status : null;
+  let status = ['novo', 'validado', 'em_contato', 'proposta', 'ganho', 'perdido'].includes(req.body.status) ? req.body.status : null;
   if (status === 'ganho' && !podeFechar(req.session.usuario)) {
     if ((req.get('accept') || '').includes('application/json')) return res.status(403).json({ erro: 'Só o vendedor fecha a venda.' });
     req.session.flash = 'Só o vendedor fecha a venda (o SDR agenda a reunião).';
     return res.redirect(`/comercial/${req.params.id}`);
   }
+  const json = (req.get('accept') || '').includes('application/json');
+  const lead = status && db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id);
+  // Em contato só com contato registrado: sem nenhuma tentativa no ciclo, pede a tabulação (canal e resultado)
+  if (lead && status === 'em_contato' && lead.status !== 'em_contato' && fila.cadencia(lead).feitas === 0) {
+    if (lead.status !== 'perdido') {
+      const erro = 'Registre a tentativa de contato (canal e resultado) para o lead ir para "Em contato".';
+      if (json) return res.status(409).json({ erro, tabular: true });
+      req.session.flash = erro;
+      return res.redirect(`/comercial/${req.params.id}?tabular=contato_realizado#tentativas`);
+    }
+    status = 'validado'; // reabrir um perdido que nunca teve contato: volta para o primeiro contato
+  }
   if (status) {
     // Saiu de Perdido: o motivo da perda deixa de valer
+    // Voltar para Novo ou Validado tira o lead do follow-up (a data marcada deixa de valer)
     db.prepare(`UPDATE leads SET status = ?, motivo_perda = CASE WHEN ? = 'perdido' THEN motivo_perda ELSE NULL END,
-      atualizado_em = datetime('now','localtime') WHERE id = ?`).run(status, status, req.params.id);
+      proxima_tentativa_em = CASE WHEN ? IN ('novo','validado') THEN NULL ELSE proxima_tentativa_em END,
+      atualizado_em = datetime('now','localtime') WHERE id = ?`).run(status, status, status, req.params.id);
   }
   // Arrastar no funil manda por fetch e espera JSON
-  if ((req.get('accept') || '').includes('application/json')) {
+  if (json) {
     return status ? res.json({ ok: true, status }) : res.status(400).json({ erro: 'Etapa inválida.' });
   }
   if (status) req.session.flash = `Lead movido para "${STATUS_LEAD_ROTULO[status]}".`;

@@ -471,6 +471,9 @@ if (db.prepare('SELECT COUNT(*) AS n FROM motivos_desqualificacao').get().n === 
   garantirColuna('usuarios', 'perfil_vendas', "TEXT NOT NULL DEFAULT 'vendedor'");
   // Tempo do lead: de abrir a ficha até tabular (RN-34)
   garantirColuna('tentativas_contato', 'duracao_seg', 'INTEGER');
+  garantirColuna('tentativas_contato', 'falou_com', 'TEXT');      // com quem falou (ficha: "Falamos por último com")
+  garantirColuna('tentativas_contato', 'previsto_em', 'TEXT');    // data marcada que a tentativa atende (retorno no prazo)
+  garantirColuna('tentativas_contato', 'ordem_ciclo', 'INTEGER'); // 1ª a 8ª tentativa do ciclo
   db.prepare('INSERT OR IGNORE INTO metas_vendas (usuario_id) VALUES (0)').run();
 }
 // Verificação em duas etapas (TOTP)

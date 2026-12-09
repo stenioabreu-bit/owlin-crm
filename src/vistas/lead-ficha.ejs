@@ -8,7 +8,7 @@
     <div class="mini">
       <% const notaFicha = notaDoLead(lead); %>
       <% if (notaFicha !== null) { %><span class="nota <%= corNota(notaFicha) %>" title="Nota da pesquisa: <%= notaFicha %> de 100">Nota <%= notaFicha %></span><% } %>
-      <span class="badge lead-<%= lead.status %>"><%= STATUS_LEAD[lead.status] %></span>
+      <span class="badge lead-<%= etapa %>"><%= ETAPAS_LEAD[etapa] %></span>
       <% if (lead.origem) { %> · origem: <%= lead.origem %><% } %>
       <% if (lead.segmento) { %> · <%= lead.segmento %><% } %>
       · <%= lead.responsavel ? 'na fila de ' + lead.responsavel : 'na base (sem responsável)' %>
@@ -32,8 +32,13 @@
 </header>
 
 <%
-  const ORDEM = ['novo', 'validado', 'em_contato', 'proposta', 'ganho'];
-  const pos = ORDEM.indexOf(lead.status);
+  const ORDEM = ['novo', 'validado', 'em_contato', 'follow_up', 'proposta', 'ganho'];
+  const pos = ORDEM.indexOf(etapa);
+  const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  // "terça, 15/12, às 14h" a partir de "2026-12-15 14:00"
+  const quandoLongo = (d) => { if (!d) return ''; const [a, m, dia] = d.slice(0, 10).split('-').map(Number); const ds = DIAS_SEMANA[new Date(Date.UTC(a, m - 1, dia)).getUTCDay()];
+    return `${ds}, ${String(dia).padStart(2, '0')}/${String(m).padStart(2, '0')}` + (d.length > 10 ? `, às ${d.slice(11, 13)}h${d.slice(14, 16) !== '00' ? d.slice(14, 16) : ''}` : ''); };
+  const ultimoFalou = tentativas.find((t) => t.falou_com);
   // WhatsApp: o campo próprio; sem ele, um celular do telefone (não confirmado). Fixo e 0800 não abrem WhatsApp.
   const tipoTel = tipoTelefone(lead.telefone);
   const zapNumero = lead.whatsapp || (tipoTel === 'celular' ? lead.telefone : null);
@@ -58,17 +63,31 @@
 <% if (deOutro) { %><div class="atencao-fila">Este lead está na fila de <%= lead.responsavel %>: você vê, mas só a pessoa (ou o gestor) mexe nele.</div><% } %>
 <section class="cartao proximo-passo">
   <div class="etapas">
-    <% for (const [k, st] of ORDEM.entries()) { %>
+    <% for (const [k, st] of ORDEM.entries()) { const classe = st === etapa ? 'atual' : (pos >= 0 && k < pos ? 'feito' : ''); %>
+      <% if (st === 'follow_up') { %>
+        <%# Follow-up nasce do resultado "Pediu retorno" com data: o botão leva ao registro da tentativa %>
+        <form method="get" action="/comercial/<%= lead.id %>#tentativas">
+          <input type="hidden" name="tabular" value="pediu_retorno">
+          <button type="submit" class="<%= classe %>" <%= podeEditar && st !== etapa ? '' : 'disabled' %> title="Registre a tentativa com 'Pediu retorno' e a data"><%= ETAPAS_LEAD[st] %></button>
+        </form>
+      <% } else { %>
       <form method="post" action="/comercial/<%= lead.id %>/status">
         <input type="hidden" name="status" value="<%= st %>">
-        <button type="submit" class="<%= st === lead.status ? 'atual' : (pos >= 0 && k < pos ? 'feito' : '') %>" <%= podeEditar ? '' : 'disabled' %>><%= STATUS_LEAD[st] %></button>
+        <button type="submit" class="<%= classe %>" <%= podeEditar ? '' : 'disabled' %>><%= ETAPAS_LEAD[st] %></button>
       </form>
+      <% } %>
     <% } %>
     <% if (lead.status === 'perdido') { %><span class="badge lead-perdido" style="margin-left: 10px; align-self: center">Perdido<%= lead.motivo_perda ? ' · ' + lead.motivo_perda : '' %></span><% } %>
   </div>
 
   <h2>Próximo passo</h2>
-  <% if (lead.status === 'novo') { %>
+  <% if (etapa === 'follow_up') { %>
+    <p>
+      <% if (prox.atrasado) { %><strong class="prox-atrasada">Atrasado:</strong> era para <% } else { %>Ligar <% } %><strong><%= prox.hoje ? 'hoje' + (lead.proxima_tentativa_em.length > 10 ? ', às ' + lead.proxima_tentativa_em.slice(11, 16) : '') : quandoLongo(lead.proxima_tentativa_em) %></strong>,
+      <%= tipoFollowUp === 'retorno' ? 'retorno combinado' + (tentativas[0] && tentativas[0].falou_com ? ' com ' + tentativas[0].falou_com : '') : tipoFollowUp === 'negociar' ? 'follow-up de quem quer negociar (' + F.SEM_DINHEIRO.toLowerCase() + ')' : 'próxima tentativa da cadência' %>.
+      É a tentativa <%= Math.min(cad.feitas + 1, cad.maximo) %> de <%= cad.maximo %><%= prox.dia ? ' (' + prox.dia + ')' : '' %>. Veja abaixo o que já foi conversado e registre o resultado.
+    </p>
+  <% } else if (lead.status === 'novo') { %>
     <p>Veja a nota, o site e a análise. Se for um bom lead, valide para começar o contato.</p>
   <% } else if (lead.status === 'validado') { %>
     <% if (whats) { %>
@@ -92,7 +111,13 @@
 
   <% if (podeEditar) { %>
   <div class="acoes">
-    <% if (lead.status === 'novo') { %>
+    <% if (etapa === 'follow_up') { %>
+      <a class="botao primario" href="#tentativas">Registrar tentativa</a>
+      <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener" title="<%= zapNumero %> · <%= zapOrigem %>">💬 WhatsApp<% if (!zapConfirmado) { %> <span class="mini">(não confirmado)</span><% } %></a><% } %>
+      <% if (ligar) { %><a class="botao" href="<%= ligar %>">📞 Ligar (<%= tipoTel === '0800' ? '0800' : 'fixo' %>)</a><% } %>
+      <%- botaoApresentacao %>
+      <%- botaoEtapa('perdido', 'Perdemos', 'perigo') %>
+    <% } else if (lead.status === 'novo') { %>
       <%- botaoEtapa('validado', '👍 É um bom lead: validar', 'primario') %>
       <form method="post" action="/comercial/<%= lead.id %>/validar"><button type="submit" class="botao">Checar o site agora</button></form>
       <a class="botao perigo" href="#desqualificar">Desqualificar</a>
@@ -125,9 +150,26 @@
 %>
 <section class="cartao" id="tentativas">
   <h2>Contato e cadência</h2>
+  <% const contatosEfetivos = tentativas.filter((t) => ['contato_realizado', 'pediu_retorno', 'agendou', 'nao_agora'].includes(t.resultado)).length; %>
+  <div class="resumo-lead">
+    <div><div class="numero"><%= cad.feitas %><span class="mini"> de <%= cad.maximo %></span></div><div class="mini">tentativas no ciclo</div></div>
+    <div><div class="numero"><%= contatosEfetivos %></div><div class="mini">contatos com resposta</div></div>
+    <div><div class="numero <%= prox ? (prox.atrasado ? 'prox-atrasada' : 'prox-ok') : '' %>" style="font-size: 18px; margin-top: 6px"><%= prox ? prox.texto : '—' %></div><div class="mini">próxima<%= prox && prox.dia ? ' · ' + prox.dia : '' %></div></div>
+    <% if (ultimoFalou) { %><div><div style="font-weight: 600; margin-top: 6px"><%= ultimoFalou.falou_com %></div><div class="mini">falamos por último com (<%= dm(ultimoFalou.criado_em).slice(0, 5) %>)</div></div><% } %>
+  </div>
+  <% if (ativoNoFunil && lead.status !== 'novo') { %>
+  <div class="passos-cadencia" aria-label="Cadência de follow-up">
+    <% for (const p of passos) { const atrasada = p.situacao === 'proxima' && prox && prox.atrasado; %>
+      <div class="passo-cadencia <%= p.situacao %><%= atrasada ? ' atrasada' : '' %>">
+        <strong><%= p.d %><%= p.situacao === 'feito' ? ' feito' : p.situacao === 'proxima' ? ' próxima' : '' %></strong>
+        <span class="mini"><%= dm(p.data).slice(0, 5) %><%= p.situacao === 'feito' ? ' · ' + (RESULTADOS_CONTATO[p.resultado] || p.resultado).toLowerCase() : p.hora ? ' · ' + p.hora : '' %></span>
+      </div>
+    <% } %>
+  </div>
+  <% } %>
   <p class="mini">
     Tentativa <strong><%= cad.feitas %></strong> de <%= cad.maximo %> neste ciclo<%= cad.semContato ? ` (${cad.semContato} sem contato)` : '' %>.
-    <% if (cad.proxima) { %>Próxima: <strong><%= dm(cad.proxima) %></strong>.<% } %>
+    <% if (cad.proxima) { %>Próxima: <strong><%= dm(cad.proxima) %></strong> (a data é sugerida pela cadência e muda quando alguém combina um retorno).<% } %>
     <% if (lead.reciclar_em) { %>Em reciclagem: volta para a base em <strong><%= dm(lead.reciclar_em) %></strong>.<% } %>
     Cadência sugerida: D<%= F.CADENCIA.join(', D') %>. Depois de <%= F.TENTATIVAS_CICLO %> tentativas sem contato, ou "não quer agora", o lead volta para a base em <%= F.MESES_RECICLAGEM %> meses.
   </p>
@@ -142,10 +184,11 @@
       <label>Resultado
         <select name="resultado" required>
           <option value="">Escolha…</option>
-          <% for (const [k, v] of Object.entries(RESULTADOS_CONTATO)) { %><option value="<%= k %>"><%= v %></option><% } %>
+          <% for (const [k, v] of Object.entries(RESULTADOS_CONTATO)) { %><option value="<%= k %>" <%= tabular === k ? 'selected' : '' %>><%= v %></option><% } %>
         </select>
       </label>
-      <label>Retorno / reunião em <span class="mini">(se pediu retorno ou agendou)</span><input type="datetime-local" name="retorno"></label>
+      <label>Retorno / reunião em <span class="mini">(obrigatório se pediu retorno ou agendou)</span><input type="datetime-local" name="retorno" <%= tabular === 'pediu_retorno' ? 'required autofocus' : '' %>></label>
+      <label>Falou com<input type="text" name="falou_com" maxlength="120" placeholder="Ex.: Marcos, sócio"></label>
       <label class="col-4">Observação<input type="text" name="observacao" maxlength="1000" placeholder="O que foi dito, com quem falou, motivo do impeditivo…"></label>
     </div>
     <button type="submit" class="botao primario">Registrar tentativa</button>
@@ -161,7 +204,7 @@
           <td class="mini"><%= dm(t.criado_em) %></td>
           <td class="mini"><%= CANAIS_CONTATO[t.canal] || t.canal %></td>
           <td><span class="badge resultado-<%= t.resultado %>"><%= RESULTADOS_CONTATO[t.resultado] || t.resultado %></span><% if (t.retorno_em) { %><div class="mini">para <%= dm(t.retorno_em) %></div><% } %></td>
-          <td class="mini"><%= t.observacao || '' %></td>
+          <td class="mini"><%= t.falou_com ? 'Falou com ' + t.falou_com + (t.observacao ? '. ' : '') : '' %><%= t.observacao || '' %></td>
           <td class="mini"><%= t.quem || '—' %></td>
         </tr>
       <% } %>
@@ -283,7 +326,8 @@
   <% if (!validacao) { %>
     <p class="vazio">Ainda não validado.</p>
   <% } else { %>
-    <p class="mini">Validado em <%= fmtData(lead.validado_em) %>.<%= validacao.erro ? ' ' + validacao.erro : '' %></p>
+    <p class="mini">Validado em <%= fmtData(lead.validado_em) %>.<%= validacao.erro ? ' ' + validacao.erro : '' %></p>
+
     <% const ct = validacao.contatos; %>
     <% if (ct) { const redes = Object.entries(ct.redes || {}); const ROT = { instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', google_business: 'Google Meu Negócio' }; %>
       <div class="achados">

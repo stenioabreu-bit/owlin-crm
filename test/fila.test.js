@@ -386,3 +386,69 @@ test('RN-06 e RN-21: gestor retrabalha o lote e redistribui retorno parado', asy
   await adm.post(`/comercial/${conversa}/redistribuir`, { usuario_id: String(amb.ids.leitura) });
   assert.strictEqual(st(conversa).responsavel_id, amb.ids.admin, 'leitura não recebe lead');
 });
+
+test('follow-up: etapa no funil, aba da fila, agenda, painel inicial, próximo passo e indicadores', async () => {
+  limpar();
+  const uid = amb.ids.equipe;
+  const ins = amb.db.prepare('INSERT INTO leads (empresa, status, responsavel_id, observacoes) VALUES (?, ?, ?, ?)');
+  const retorno = ins.run('Retorno Fictício', 'validado', uid, 'Nota: 87').lastInsertRowid;
+  const cadencia = ins.run('Cadência Fictícia', 'validado', uid, 'Nota: 60').lastInsertRowid;
+  const atrasado = ins.run('Atrasado Fictício', 'em_contato', uid, 'Nota: 70').lastInsertRowid;
+  const n = await amb.logado('equipe@teste.local');
+  const lead = (id) => amb.db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+
+  // Pediu retorno com data → Follow-up; o último "falou com" aparece na ficha
+  const em3 = amb.db.prepare("SELECT date('now','localtime','+3 days') AS d").get().d;
+  await n.post(`/comercial/${retorno}/tentativa`, { canal: 'ligacao', resultado: 'pediu_retorno', retorno: `${em3}T14:00`, falou_com: 'Marcos, sócio' });
+  // Sem contato → próxima tentativa da cadência (D2) → também Follow-up
+  await n.post(`/comercial/${cadencia}/tentativa`, { canal: 'whatsapp', resultado: 'sem_contato' });
+  // Data vencida → atrasado
+  await n.post(`/comercial/${atrasado}/tentativa`, { canal: 'ligacao', resultado: 'pediu_retorno', retorno: '2026-01-05T10:00' });
+  assert.strictEqual(lead(retorno).status, 'em_contato');
+
+  const funil = (await n.get('/comercial?de=meus')).texto;
+  const colFU = funil.slice(funil.indexOf('data-status="follow_up"'), funil.indexOf('data-status="proposta"'));
+  for (const nome of ['Retorno Fictício', 'Cadência Fictícia', 'Atrasado Fictício']) assert.ok(colFU.includes(nome), `${nome} na coluna Follow-up`);
+  assert.match(colFU, /1 de 8/);
+  assert.match(colFU, /class="prox-atrasada">05\/01 10h · atrasado/);
+  assert.match(colFU, /class="prox-ok">D2 · /);
+  // Lista filtrada pela etapa
+  const lista = (await n.get('/comercial?ver=lista&status=follow_up')).texto;
+  assert.match(lista, /Retorno Fictício/);
+  assert.match(lista, /badge lead-follow_up/);
+
+  // Minha fila: aba Follow-up com Atrasados, Hoje e Próximos
+  const aba = (await n.get('/comercial/fila?aba=follow-up')).texto;
+  assert.match(aba, /Follow-up \(3\)/);
+  const atrasados = aba.slice(aba.indexOf('<h2>Atrasados'), aba.indexOf('<h2>Hoje'));
+  assert.ok(atrasados.includes('Atrasado Fictício') && !atrasados.includes('Retorno Fictício'));
+  const proximos = aba.slice(aba.indexOf('<h2>Próximos'));
+  assert.ok(proximos.includes('Retorno Fictício') && proximos.includes('Retorno combinado'));
+
+  // Agenda do dia e painel inicial contam o retorno do lead
+  const agenda = (await n.get('/agenda')).texto;
+  assert.match(agenda, new RegExp(`/comercial/${atrasado}#tentativas`));
+  assert.match(agenda, /Retorno Fictício<\/a> <span class="mini">\(lead/);
+  assert.match((await n.get('/')).texto, /<span class="numero">1<\/span>\s*<span class="rotulo">Retornos para fazer/);
+
+  // Próximo passo: a data da cadência / do retorno, não a proposta
+  const ficha = (await n.get(`/comercial/${retorno}`)).texto;
+  assert.match(ficha, /retorno combinado com Marcos, sócio/);
+  assert.match(ficha, /É a tentativa 2 de 8/);
+  assert.doesNotMatch(ficha.slice(ficha.indexOf('Próximo passo'), ficha.indexOf('id="tentativas"')), /Enviei a proposta/);
+  assert.match(ficha, /falamos por último com/);
+  assert.match(ficha, /passo-cadencia feito/);
+
+  // Voltar para Validado tira do follow-up
+  await n.post(`/comercial/${cadencia}/status`, { status: 'validado' });
+  assert.strictEqual(lead(cadencia).proxima_tentativa_em, null);
+
+  // Indicadores: retorno no prazo (atendeu a data marcada) e 8ª tentativa
+  await n.post(`/comercial/${retorno}/tentativa`, { canal: 'ligacao', resultado: 'contato_realizado' });     // no prazo
+  await n.post(`/comercial/${atrasado}/tentativa`, { canal: 'ligacao', resultado: 'sem_contato' });          // atrasado
+  for (let i = 0; i < 7; i++) await n.post(`/comercial/${cadencia}/tentativa`, { canal: 'ligacao', resultado: 'sem_contato' });
+  const ind = require('../src/vendas').indicadores(uid, 'semana');
+  assert.strictEqual(ind.oitava, 1);
+  assert.ok(ind.retornosPrevistos >= 2 && ind.retornosNoPrazo >= 1 && ind.retornosNoPrazo < ind.retornosPrevistos);
+  assert.match((await n.get('/comercial/painel')).texto, /Chegaram à 8ª tentativa/);
+});

@@ -113,13 +113,22 @@ function indicadores(uid, periodo) {
     - CASE WHEN pausa_inicio IS NOT NULL THEN strftime('%s', datetime('now','localtime')) - strftime('%s', pausa_inicio) ELSE 0 END) AS s
     FROM sessoes_trabalho WHERE inicio >= ?${filtroU}`).s;
   const cargas = um(`SELECT COUNT(*) AS n FROM cargas WHERE criado_em >= ?${filtroU}`).n;
+  // Follow-up: tentativas que atendiam uma data marcada (retorno combinado ou cadência) feitas até essa data;
+  // leads que chegaram à 8ª tentativa do ciclo no período; leads em cadência agora (com data marcada)
+  const fu = um(`SELECT COUNT(*) AS previstos, SUM(date(criado_em) <= date(previsto_em)) AS noPrazo
+    FROM tentativas_contato WHERE previsto_em IS NOT NULL AND criado_em >= ?${filtroU}`);
+  const oitava = um(`SELECT COUNT(DISTINCT lead_id) AS n FROM tentativas_contato WHERE ordem_ciclo = ${require('./fila').TENTATIVAS_CICLO} AND criado_em >= ?${filtroU}`).n;
+  const emCadencia = db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${require('./fila').EM_FOLLOW_UP}${uid ? ' AND responsavel_id = ?' : ''}`).get(...(uid ? [uid] : [])).n;
   return {
     tentativas: t.tentativas || 0, ligacoes: t.ligacoes || 0, contatos: t.contatos || 0, agendamentos, shows, noShows,
     conversao: shows + noShows ? Math.round((shows / (shows + noShows)) * 100) : null,
     cicloDias: ciclo == null ? null : Math.round(ciclo * 10) / 10,
     ticket, horas: sess || 0, cargas,
     horasPorCarga: cargas && sess ? Math.round(sess / cargas) : null,
-    tempoLead: t.tempoLead == null ? null : Math.round(t.tempoLead)
+    tempoLead: t.tempoLead == null ? null : Math.round(t.tempoLead),
+    retornosPrevistos: fu.previstos || 0, retornosNoPrazo: fu.noPrazo || 0,
+    retornosPct: fu.previstos ? Math.round(((fu.noPrazo || 0) / fu.previstos) * 100) : null,
+    emCadencia, oitava
   };
 }
 

@@ -32,6 +32,18 @@
     const status = col.dataset.status;
     if (de === col) return;
 
+    // Em contato e Follow-up seguem a tabulação: o arrasto abre o registro da tentativa
+    // (canal e resultado; em Follow-up, a data do retorno). Quem decide a etapa é o resultado.
+    const ativos = ['novo', 'validado', 'em_contato', 'follow_up'];
+    if (['em_contato', 'follow_up'].includes(status) && ativos.includes(de.dataset.status)) {
+      abrirTabulacao(cartao, status);
+      return;
+    }
+    if (status === 'follow_up') {
+      alert('Para pôr este lead em follow-up, abra a ficha e registre a tentativa com "Pediu retorno" e a data.');
+      return;
+    }
+
     // Ganhou e ainda não é cliente: oferece cadastrar como cliente na hora
     if (status === 'ganho' && !cartao.dataset.cliente &&
         confirm('Negócio fechado! Cadastrar este lead como cliente agora?')) {
@@ -45,7 +57,9 @@
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
       body: 'status=' + encodeURIComponent(status)
     }).catch(() => null);
+    if (r && r.status === 409) { abrirTabulacao(cartao, status); return; }
     if (!r || !r.ok) { alert('Não consegui mudar a etapa. Recarregue a página e tente de novo.'); return; }
+    if (status === 'novo' || status === 'validado') { location.reload(); return; } // sai do follow-up: recarrega os resumos
     // move o cartão e atualiza as contagens
     const lista = col.querySelector('.cartoes-funil');
     lista.querySelector('.vazio-coluna')?.remove();
@@ -55,6 +69,26 @@
       n.textContent = Number(n.textContent) + d;
     }
   });
+
+  const janela = document.getElementById('tabular-funil');
+  function abrirTabulacao(cartao, status) {
+    if (!janela || !janela.showModal) { location.href = '/comercial/' + cartao.dataset.id + '#tentativas'; return; }
+    const f = janela.querySelector('form');
+    f.action = '/comercial/' + cartao.dataset.id + '/tentativa';
+    f.reset();
+    const followUp = status === 'follow_up';
+    f.resultado.value = followUp ? 'pediu_retorno' : 'contato_realizado';
+    f.retorno.required = followUp;
+    janela.querySelector('[data-explica]').textContent = (cartao.dataset.nome || 'Lead') + ': ' + (followUp
+      ? 'para ir para Follow-up, registre o contato com a data do retorno combinado.'
+      : 'para ir para Em contato, registre o contato feito (canal e resultado).');
+    janela.showModal();
+  }
+  if (janela) {
+    const f = janela.querySelector('form');
+    f.resultado.addEventListener('change', () => { f.retorno.required = ['pediu_retorno', 'agendou'].includes(f.resultado.value); });
+    janela.querySelector('[data-fechar]').addEventListener('click', () => janela.close());
+  }
 })();
 
 // Lista: marcar leads para excluir vários de uma vez (só administrador vê)
