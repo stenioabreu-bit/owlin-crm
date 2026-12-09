@@ -135,3 +135,23 @@ test('Contato validado confirma o WhatsApp e leva para Em contato; Número não 
   await n.post(`/comercial/${nao}/status`, { status: 'em_contato' });
   assert.strictEqual(amb.db.prepare('SELECT motivo_perda FROM leads WHERE id = ?').get(nao).motivo_perda, null);
 });
+
+test('página 11: agenda do dia traz só as reuniões agendadas de quem está usando', async () => {
+  const cli = amb.ids.cliente;
+  const ins = amb.db.prepare('INSERT INTO reunioes (titulo, cliente_id, usuario_id, data, horario, duracao_min, status) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  ins.run('Minha reunião', cli, amb.ids.equipe, '2027-03-16', '18:00', 60, 'agendado');
+  ins.run('Cancelada', cli, amb.ids.equipe, '2027-03-16', '10:00', 60, 'cancelado');
+  ins.run('De outra pessoa', cli, amb.ids.admin, '2027-03-16', '09:00', 60, 'agendado');
+  ins.run('Outro dia', cli, amb.ids.equipe, '2027-03-17', '18:00', 60, 'agendado');
+  const n = await amb.logado('equipe@teste.local');
+  const r = await fetch(`${amb.base}/pdf-builder/api/agenda?data=2027-03-16`, { headers: { cookie: n.cookie() } }).then((x) => x.json());
+  assert.deepStrictEqual(r.reunioes.map((x) => ({ ...x })), [{ horario: '18:00', duracao_min: 60, titulo: 'Minha reunião', cliente: 'Cliente Fictício' }]);
+  const ruim = await fetch(`${amb.base}/pdf-builder/api/agenda?data=amanha`, { headers: { cookie: n.cookie() } });
+  assert.strictEqual(ruim.status, 400);
+});
+
+test('texto padrão de "Como responder" no PDF', () => {
+  const { montarHtml, lerBiblioteca } = require('../src/pdf-builder/motor');
+  const html = montarHtml({ empresa: { nome: 'X' }, proximo_passo: { horarios: ['a', 'b'] } }, lerBiblioteca(), { final: true, urlDe: (p) => p });
+  assert.match(html, /Basta me enviar uma mensagem com a melhor opção da sua agenda e marcamos uma reunião\./);
+});

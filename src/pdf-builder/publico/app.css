@@ -114,3 +114,14 @@ main.largo { max-width: 1680px; }
 .pb .opcoes .opcao .amarelo { color: var(--amarelo); font-weight: 600; }
 .pb .etq { font-size: 11px; color: var(--suave); border: 1px solid var(--linha); border-radius: 999px; padding: 1px 8px; white-space: nowrap; font-weight: 400; }
 .pb summary .etq, .pb summary .foco { margin-left: 6px; }
+
+/* Página 11: dia e hora da reunião */
+.pb .data-hora { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; max-width: 360px; }
+.pb input[type=date], .pb input[type=time] { background: var(--fundo); border: 1px solid var(--linha); border-radius: 9px; padding: 8px 10px; width: 100%; color-scheme: dark; outline: none; }
+.pb input[type=date]:focus, .pb input[type=time]:focus { border-color: var(--amarelo); }
+.pb .agenda-dia { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.pb .agenda-dia:empty { display: none; }
+.pb .lista-reunioes { margin: 0; padding-left: 18px; color: var(--suave); }
+.pb .conflito { color: var(--alerta); font-weight: 600; }
+.pb .atencao { color: #f5b83d; }
+.pb .chips .chip { padding: 3px 10px; font-size: 12px; }

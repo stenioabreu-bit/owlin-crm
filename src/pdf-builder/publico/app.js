@@ -544,6 +544,88 @@ function opcoesDeLista(cam, candidatos, max) {
   })));
 }
 
+// ---------- Página 11: horários da reunião (calendário + hora, checando a agenda) ----------
+// Guarda o texto que vai no PDF ("Terça, 15/12 às 18h") e a data/hora em proximo_passo.horarios_iso.
+const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const DURACAO_REUNIAO = 30; // minutos reservados para cada opção
+const doisDig = (n) => String(n).padStart(2, "0");
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${doisDig(d.getMonth() + 1)}-${doisDig(d.getDate())}`; };
+const minutosDe = (hhmm) => { const [hh, mm] = String(hhmm).split(":").map(Number); return hh * 60 + (mm || 0); };
+const horaTexto = (min) => `${doisDig(Math.floor(min / 60))}:${doisDig(min % 60)}`;
+function textoHorario(data, hora) {
+  const [a, m, d] = data.split("-").map(Number);
+  const [hh, mm] = hora.split(":");
+  return `${DIAS_SEMANA[new Date(a, m - 1, d).getDay()]}, ${doisDig(d)}/${doisDig(m)} às ${Number(hh)}h${mm !== "00" ? mm : ""}`;
+}
+const AGENDA = new Map(); // data → reuniões do usuário (cache da sessão)
+async function reunioesDoDia(data) {
+  if (!AGENDA.has(data)) AGENDA.set(data, api("GET", `${BASE}/api/agenda?data=${data}`).then((r) => r.reunioes).catch(() => []));
+  return AGENDA.get(data);
+}
+function conflitos(reunioes, hora) {
+  const ini = minutosDe(hora), fim = ini + DURACAO_REUNIAO;
+  return reunioes.filter((r) => r.horario && minutosDe(r.horario) < fim && ini < minutosDe(r.horario) + (r.duracao_min || 60));
+}
+function campoHorario(i) {
+  const pp = (ED.ap.proximo_passo ??= {});
+  if (!Array.isArray(pp.horarios)) pp.horarios = ["", ""];
+  if (!Array.isArray(pp.horarios_iso)) pp.horarios_iso = ["", ""];
+  const [dataIni, horaIni] = (pp.horarios_iso[i] || "").split("T");
+  const data = h("input", { type: "date", min: hojeISO(), "aria-label": `Dia da opção ${i + 1}` });
+  const hora = h("input", { type: "time", step: 900, "aria-label": `Hora da opção ${i + 1}` });
+  data.value = dataIni || ""; hora.value = horaIni || "";
+  const texto = h("div", { class: "dica" });
+  const agenda = h("div", { class: "agenda-dia" });
+  const mostrarTexto = () => texto.replaceChildren(pp.horarios[i]
+    ? h("span", {}, "No PDF: ", h("b", {}, pp.horarios[i]), !pp.horarios_iso[i] ? " (texto antigo: escolha o dia e a hora para trocar)" : "")
+    : "Escolha o dia e a hora.");
+
+  async function mostrarAgenda() {
+    if (!data.value) return agenda.replaceChildren();
+    const reunioes = await reunioesDoDia(data.value);
+    const avisos = [];
+    const [a, m, d] = data.value.split("-").map(Number);
+    const semana = new Date(a, m - 1, d).getDay();
+    if (data.value < hojeISO()) avisos.push(h("div", { class: "conflito" }, "⚠ Essa data já passou."));
+    if (semana === 0 || semana === 6) avisos.push(h("div", { class: "atencao" }, "Fim de semana: confira se é isso mesmo."));
+    if (hora.value) {
+      for (const r of conflitos(reunioes, hora.value)) {
+        avisos.push(h("div", { class: "conflito" }, `⚠ Conflito com sua reunião das ${r.horario}: ${r.titulo}${r.cliente ? " (" + r.cliente + ")" : ""}.`));
+      }
+      const outra = pp.horarios_iso[1 - i];
+      if (outra && outra === `${data.value}T${hora.value}`) avisos.push(h("div", { class: "atencao" }, "As duas opções estão no mesmo horário."));
+    }
+    // Horários livres do dia (8h às 18h, de hora em hora), sem bater com as suas reuniões
+    const agora = new Date();
+    const livres = [];
+    for (let min = 8 * 60; min <= 18 * 60; min += 60) {
+      if (data.value === hojeISO() && min <= agora.getHours() * 60 + agora.getMinutes()) continue;
+      if (!conflitos(reunioes, horaTexto(min)).length) livres.push(min);
+    }
+    agenda.replaceChildren(
+      ...avisos,
+      h("div", { class: "rot" }, reunioes.length ? "Suas reuniões nesse dia:" : "Nenhuma reunião sua nesse dia."),
+      reunioes.length ? h("ul", { class: "lista-reunioes" }, reunioes.map((r) => h("li", {},
+        r.horario ? `${r.horario}–${horaTexto(minutosDe(r.horario) + (r.duracao_min || 60))}` : "sem horário", " · ", r.titulo, r.cliente ? ` (${r.cliente})` : ""))) : "",
+      livres.length ? h("div", { class: "chips", style: "margin-top:6px" },
+        h("span", { class: "rot", style: "align-self:center" }, "Livres:"),
+        livres.map((min) => h("button", { class: "chip" + (hora.value === horaTexto(min) ? " on" : ""), type: "button",
+          onclick: () => { hora.value = horaTexto(min); atualizar(); } }, `${min / 60}h`))) : h("div", { class: "rot" }, "Sem horário livre entre 8h e 18h."));
+  }
+  function atualizar() {
+    if (data.value && hora.value) {
+      pp.horarios_iso[i] = `${data.value}T${hora.value}`;
+      pp.horarios[i] = textoHorario(data.value, hora.value);
+      mudou();
+    }
+    mostrarTexto(); mostrarAgenda();
+  }
+  data.addEventListener("change", atualizar);
+  hora.addEventListener("change", atualizar);
+  mostrarTexto(); mostrarAgenda();
+  return h("div", { class: "campo" }, h("label", {}, `Horário — opção ${i + 1}`), h("div", { class: "data-hora" }, data, hora), texto, agenda);
+}
+
 function desenharForm() {
   const ap = ED.ap, bib = ESTADO.biblioteca, p = PASSOS[ED.passo];
   const mesmoPasso = ED.ultimoPasso === ED.passo, rolagem = window.scrollY;
@@ -759,10 +841,8 @@ function desenharForm() {
     case 10:
       corpo.push(
         campoTexto("Ação", "proximo_passo.acao", { area: true, linhas: 2, placeholder: "Uma reunião de ==20 minutos== para apresentar o diagnóstico e a proposta.", dica: DICA_DESTAQUE }),
-        h("div", { class: "duas" },
-          campoTexto("Horário — opção 1", "proximo_passo.horarios.0", { placeholder: "Terça, 15/12, às 10h" }),
-          campoTexto("Horário — opção 2", "proximo_passo.horarios.1", { placeholder: "Quarta, 16/12, às 15h" })),
-        campoTexto("Como responder", "proximo_passo.resposta", { placeholder: "É só responder com 1 ou 2." }));
+        campoHorario(0), campoHorario(1),
+        campoTexto("Como responder", "proximo_passo.resposta", { placeholder: "Basta me enviar uma mensagem com a melhor opção da sua agenda e marcamos uma reunião.", dica: "Em branco, o PDF usa esse texto padrão." }));
       break;
     case 11: {
       const ct = bib.owlin.contato ?? {};

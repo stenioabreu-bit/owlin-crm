@@ -8,7 +8,7 @@ const path = require('path');
 const express = require('express');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
-const { dirDados } = require('../db');
+const { db, dirDados } = require('../db');
 const { auditar } = require('../seguranca');
 const motor = require('../pdf-builder/motor');
 const { preencherComLead } = require('../pdf-builder/do-lead');
@@ -181,6 +181,19 @@ api.post('/empresa/:id/arquivar', nivelMinimo('equipe'), (req, res) => {
   fs.renameSync(req.pasta, destino);
   auditar(req, 'pdf-builder: arquivou apresentação', req.params.id);
   res.json({ ok: true });
+});
+
+// Reuniões agendadas de quem está usando, num dia: a página 11 avisa conflito de horário
+api.get('/agenda', (req, res) => {
+  const data = String(req.query.data || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return erro(res, 400, 'Data inválida.');
+  const reunioes = db.prepare(`
+    SELECT r.horario, r.duracao_min, r.titulo, c.nome AS cliente
+    FROM reunioes r LEFT JOIN clientes c ON c.id = r.cliente_id
+    WHERE r.data = ? AND r.status = 'agendado' AND r.usuario_id = ?
+    ORDER BY r.horario IS NULL, r.horario
+  `).all(data, req.session.usuario.id);
+  res.set('Cache-Control', 'no-store').json({ data, reunioes });
 });
 
 // Prévia ao vivo (não salva nada)

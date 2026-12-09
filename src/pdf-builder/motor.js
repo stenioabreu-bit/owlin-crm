@@ -306,7 +306,7 @@ function montarHtml(ap, bib, { final = false, urlDe = (p) => pathToFileURL(p).hr
       ${lista(pp.horarios).slice(0, 2).map((h, i) => `
         <div class="horario"><div class="op">Opção ${i + 1}</div><div class="quando">${esc(h)}</div></div>`).join("")}
     </div>
-    <div class="resposta">${txt(pp.resposta || "É só responder com 1 ou 2.")}</div>
+    <div class="resposta">${txt(pp.resposta || "Basta me enviar uma mensagem com a melhor opção da sua agenda e marcamos uma reunião.")}</div>
   </div>
 `, { rotulo: "10 · Próximo passo" }));
 
