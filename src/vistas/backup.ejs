@@ -1,0 +1,34 @@
+<%- include('partials/topo') %>
+<header class="cabecalho">
+  <div>
+    <h1>Backup</h1>
+    <p class="sub">Baixe uma cópia completa do CRM e guarde fora da hospedagem.</p>
+  </div>
+</header>
+
+<section class="cartao">
+  <h2>Baixar backup agora</h2>
+  <p>O arquivo .zip traz o banco (clientes, leads, financeiro, tudo), os anexos, as apresentações, as planilhas importadas, os logs e a chave que abre as credenciais das integrações. Tamanho aproximado: <strong><%= estimativa %></strong> (o .zip sai menor).</p>
+  <div class="atencao-fila">O arquivo é <strong>confidencial</strong>: guarde num lugar com acesso restrito (ex.: drive da empresa) e apague as cópias antigas. Recomendação: baixar <strong>toda semana</strong> e antes de mudanças grandes.</div>
+  <form method="post" action="/backup">
+    <button type="submit" class="botao primario">⬇ Baixar backup (.zip)</button>
+  </form>
+  <p class="mini">O CRM continua funcionando enquanto o backup é gerado. A restauração está no arquivo LEIA-ME.txt dentro do .zip e no manual.</p>
+</section>
+
+<section class="cartao">
+  <h2>Últimos backups baixados</h2>
+  <% if (!ultimos.length) { %>
+    <p class="vazio">Nenhum backup baixado ainda.</p>
+  <% } else { %>
+    <table>
+      <thead><tr><th>Quando</th><th>Quem</th><th>Tamanho</th></tr></thead>
+      <tbody>
+      <% for (const b of ultimos) { %>
+        <tr><td><%= fmtData(b.criado_em) %> <%= String(b.criado_em).slice(11, 16) %></td><td><%= b.nome || '—' %></td><td class="mini"><%= b.detalhe %></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

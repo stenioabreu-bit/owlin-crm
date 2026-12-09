@@ -11,6 +11,7 @@
     { n: p.tarefas, href: '/tarefas', rotulo: 'Suas tarefas abertas', acao: 'Mova para "Em andamento" ou finalize', tipo: 'pede-acao' },
     { n: p.leadsNovos, href: '/comercial?status=novo', rotulo: 'Leads novos', acao: 'Valide e faça o primeiro contato', tipo: 'pede-acao' }
   ];
+  if (p.backup) cartoes.push({ n: 1, href: '/backup', rotulo: 'Backup da semana', acao: 'Nenhum backup baixado em 7 dias', tipo: 'urgente' });
   const algoPendente = cartoes.some((c) => c.n > 0);
 %>
 <header class="cabecalho boas-vindas">

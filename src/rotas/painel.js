@@ -45,7 +45,10 @@ rotas.get('/', (req, res) => {
     reunioesHoje: n("SELECT COUNT(*) AS n FROM reunioes WHERE status = 'agendado' AND data = date('now', 'localtime')")
     + n("SELECT COUNT(*) AS n FROM reunioes_lead WHERE status = 'agendada' AND data = date('now', 'localtime')"),
     parcelasAtrasadas: n("SELECT COUNT(*) AS n FROM parcelas WHERE status = 'aberta' AND vencimento < date('now', 'localtime')"),
-    leadsNovos: n("SELECT COUNT(*) AS n FROM leads WHERE status = 'novo'")
+    leadsNovos: n("SELECT COUNT(*) AS n FROM leads WHERE status = 'novo'"),
+    // Administrador: lembrete quando não há backup baixado nos últimos 7 dias
+    backup: req.session.usuario.nivel === 'admin'
+      && !db.prepare("SELECT 1 FROM auditoria WHERE acao = 'baixou backup' AND criado_em >= datetime('now','localtime','-7 days')").get() ? 1 : 0
   };
   res.render('painel', { titulo: 'Painel', ativo: 'painel', resumo, vencendo, ultimas, pendencias });
 });

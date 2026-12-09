@@ -133,6 +133,9 @@ Criar usuários, mudar nível, desativar e redefinir senha. Não dá para rebaix
 #### Segurança da conta (link "Segurança" na barra lateral)
 Cada usuário ativa ali a **verificação em duas etapas**: instala um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator ou similar), escaneia o QR code e confirma com o código de 6 dígitos. A partir daí o login tem duas etapas: senha + código do aplicativo. Para desativar, a própria senha é exigida.
 
+#### Backup (só Administrador)
+**Backup → Baixar backup (.zip)** gera, com o CRM em uso, um arquivo com o banco (cópia consistente), anexos, apresentações, planilhas importadas, logs e a chave das credenciais. O arquivo é confidencial: guarde num lugar com acesso restrito e apague as cópias antigas. Baixe toda semana; sem backup em 7 dias, o Painel do administrador mostra o cartão **Backup da semana**. A tela lista os últimos backups baixados (também ficam nos Logs).
+
 #### Logs (só Administrador)
 Zona de sustentação e rastreabilidade: todos os logins (sucessos, falhas, bloqueios), toda ação de escrita feita no sistema (quem, quando, de qual IP, em qual tela — valores sensíveis aparecem como [oculto]) e os eventos de segurança (ativação/desativação de 2FA). Com busca e filtro por usuário. As ações financeiras detalhadas também aparecem na tela Financeiro; erros internos ficam em `data/logs/erros.log`.
 
@@ -231,7 +234,7 @@ Exclusão de cliente apaga em cascata o que é dele. Migração de esquema: `CRE
 
 ### Backup
 
-Copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.txt`) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
+O jeito simples é o botão **Backup** do CRM (administrador): um .zip com tudo, gerado com o sistema rodando. Alternativa no computador: copiar a pasta `data/` inteira (banco + anexos + segredo + `chave-credenciais.txt`) com o sistema parado — ou, rodando, incluir `owlin.db-wal` e `owlin.db-shm`. Recomendação: cópia semanal para outro disco ou nuvem pessoal; o conteúdo é confidencial.
 
 ### Operação
 
@@ -307,7 +310,7 @@ O CRM roda na **Railway** (railway.com), um serviço de hospedagem: nenhum compu
 
 **Variáveis:** nenhuma é obrigatória. Opcional: `CHAVE_CREDENCIAIS` (ver "Sobre a chave das credenciais", Parte 2). Nunca coloque segredos no código.
 
-**Backup:** **pendente de definição.** Os dados estão só no volume da Railway (conferido em 09/12/2026: volume `crm-dados` de 500 MB em `/data`, nenhum backup nem agendamento). Os backups automáticos de volume (diário/semanal/mensal) são do plano Pro; até isso ser decidido, não há cópia automática. Ver "Limites conhecidos".
+**Backup:** **pendente de definição.** Os dados estão só no volume da Railway (conferido em 09/12/2026: volume `crm-dados` de 500 MB em `/data`, nenhum backup nem agendamento). Os backups de volume da Railway (manuais e agendados) são do plano Pro. No Hobby, a cópia é o botão **Backup** do CRM (só administrador), baixado toda semana e guardado fora da Railway. **Restaurar:** com o serviço parado, pôr o conteúdo do .zip no volume `/data` (ex.: `railway ssh` ou um serviço temporário com o mesmo volume) e iniciar de novo; no computador, na pasta `data/`. Todos entram de novo depois.
 
 **Cookie de sessão:** na Railway o cookie é sempre `Secure` (só HTTPS), `HttpOnly` e `SameSite=Lax`, com `trust proxy` ligado. As credenciais das integrações ficam cifradas no banco (AES-256-GCM, ver Parte 2); a chave fica em `/data/chave-credenciais.txt`, no mesmo volume, e precisa entrar no backup.
 

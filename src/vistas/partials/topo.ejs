@@ -44,6 +44,7 @@
       <% if (usuario.nivel === 'admin') { %>
         <%- item('usuarios', '/usuarios', '👤', 'Usuários') %>
         <%- item('logs', '/logs', '📜', 'Logs') %>
+        <%- item('backup', '/backup', '💾', 'Backup') %>
       <% } %>
     </nav>
     <% if (usuario.nivel !== 'leitura') { const ex = typeof expediente !== 'undefined' ? expediente : null; %>
