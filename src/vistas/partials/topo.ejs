@@ -35,6 +35,7 @@
       <div class="grupo-menu">Vendas</div>
       <%- item('fila', '/comercial/fila', '📋', 'Minha fila') %>
       <%- item('comercial', '/comercial', '🎯', 'Funil de leads') %>
+      <%- item('painel-vendas', '/comercial/painel', '📊', 'Painel de vendas') %>
       <%- item('pdf-builder', '/pdf-builder', '📄', 'PDF Builder') %>
       <div class="grupo-menu">Configurações</div>
       <%- item('servicos', '/servicos', '🧩', 'Serviços') %>
@@ -45,6 +46,22 @@
         <%- item('logs', '/logs', '📜', 'Logs') %>
       <% } %>
     </nav>
+    <% if (usuario.nivel !== 'leitura') { const ex = typeof expediente !== 'undefined' ? expediente : null; %>
+    <form method="post" action="/trabalho" class="expediente <%= ex ? (ex.pausado ? 'pausado' : 'rodando') : '' %>">
+      <input type="hidden" name="voltar" value="">
+      <div class="expediente-tempo" <% if (ex && !ex.pausado) { %>data-segundos="<%= ex.segundos %>"<% } %>>
+        ⏱ <span><%= ex ? String(Math.floor(ex.segundos / 3600)).padStart(2, '0') + ':' + String(Math.floor(ex.segundos % 3600 / 60)).padStart(2, '0') : 'Expediente' %></span><%= ex && ex.pausado ? ' · pausa' : '' %>
+      </div>
+      <div class="expediente-botoes">
+        <% if (!ex) { %><button type="submit" name="acao" value="iniciar" class="botao mini-botao primario">Iniciar</button>
+        <% } else { %>
+          <% if (ex.pausado) { %><button type="submit" name="acao" value="retomar" class="botao mini-botao primario">Retomar</button>
+          <% } else { %><button type="submit" name="acao" value="pausar" class="botao mini-botao">Pausar</button><% } %>
+          <button type="submit" name="acao" value="encerrar" class="botao mini-botao">Encerrar</button>
+        <% } %>
+      </div>
+    </form>
+    <% } %>
     <div class="sessao">
       <div class="sessao-nome"><%= usuario.nome %></div>
       <div class="sessao-nivel"><%= NIVEIS[usuario.nivel] %></div>

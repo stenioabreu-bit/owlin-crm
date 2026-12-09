@@ -54,7 +54,7 @@ function contexto(req, res, next) {
 function requireLogin(req, res, next) {
   const s = req.session && req.session.usuario;
   if (!s) return res.redirect('/login');
-  const u = db.prepare('SELECT id, nome, email, nivel, ativo, sessao_versao FROM usuarios WHERE id = ?').get(s.id);
+  const u = db.prepare('SELECT id, nome, email, nivel, ativo, sessao_versao, perfil_vendas FROM usuarios WHERE id = ?').get(s.id);
   if (!u || !u.ativo || u.sessao_versao !== (s.versao || 0)) {
     return req.session.regenerate(() => {
       req.session.flash = 'Sua sessão foi encerrada. Entre novamente.';
@@ -67,7 +67,7 @@ function requireLogin(req, res, next) {
 }
 
 function dadosSessao(u) {
-  return { id: u.id, nome: u.nome, email: u.email, nivel: u.nivel, versao: u.sessao_versao || 0 };
+  return { id: u.id, nome: u.nome, email: u.email, nivel: u.nivel, perfil: u.perfil_vendas || 'vendedor', versao: u.sessao_versao || 0 };
 }
 
 // Inicia a sessão autenticada com um ID novo (evita fixação de sessão).
@@ -99,4 +99,23 @@ function requireNivel(nivel) {
   };
 }
 
-module.exports = { SQLiteStore, contexto, requireLogin, requireNivel, iniciarSessao, encerrarSessoesDe };
+// Time de vendas (RN-32, RN-33): gestor vê todas as filas, lotes e metas; SDR prospecta, qualifica e agenda,
+// mas não conduz a reunião nem fecha a venda.
+const ehGestor = (u) => !!u && (u.nivel === 'admin' || u.perfil === 'gestor');
+const podeFechar = (u) => !!u && u.nivel !== 'leitura' && u.perfil !== 'sdr';
+
+function requireGestor(req, res, next) {
+  if (ehGestor(req.session && req.session.usuario)) return next();
+  res.status(403).render('erro', { titulo: 'Sem permissão', mensagem: 'Só o gestor do time de vendas (ou um administrador) faz isso.' });
+}
+
+// Lead na fila de outra pessoa: só o gestor mexe (RN-32a)
+function requireDonoDoLead(req, res, next) {
+  if (req.method !== 'POST') return next();
+  const u = req.session.usuario;
+  const lead = db.prepare('SELECT responsavel_id FROM leads WHERE id = ?').get(req.params.id);
+  if (!lead || !lead.responsavel_id || lead.responsavel_id === u.id || ehGestor(u)) return next();
+  res.status(403).render('erro', { titulo: 'Lead de outra pessoa', mensagem: 'Este lead está na fila de outra pessoa. Peça ao gestor para redistribuir.' });
+}
+
+module.exports = { SQLiteStore, contexto, requireLogin, requireNivel, iniciarSessao, encerrarSessoesDe, ehGestor, podeFechar, requireGestor, requireDonoDoLead };

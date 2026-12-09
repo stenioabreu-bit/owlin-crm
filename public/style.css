@@ -432,3 +432,18 @@ form.tabular { margin-bottom: 14px; }
 .badge.reuniao-show { background: var(--f-ok); color: var(--ok); }
 .badge.reuniao-no_show { background: var(--f-aviso); color: var(--aviso); }
 .badge.reuniao-cancelada { background: var(--f-neutro); color: var(--texto-suave); }
+/* Contador do expediente (barra lateral) */
+form.expediente { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+form.expediente.rodando { border-color: var(--amarelo); }
+form.expediente.pausado { border-color: var(--aviso); }
+.expediente-tempo { font-weight: 600; font-variant-numeric: tabular-nums; }
+.expediente-botoes { display: flex; gap: 6px; }
+/* Painel de vendas */
+.meta-barra { margin: 6px 0 14px; }
+.meta-texto { margin-bottom: 6px; }
+.meta-trilho { height: 10px; background: var(--cartao-2); border-radius: 99px; overflow: hidden; }
+.meta-feito { height: 100%; background: var(--amarelo); border-radius: 99px; }
+.grade-indicadores { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.indicador { background: var(--cartao-2); border-radius: 12px; padding: 10px 12px; }
+.indicador .numero { font-size: 20px; font-weight: 700; }
+.indicador .rotulo { font-size: 12px; color: var(--texto-suave); }

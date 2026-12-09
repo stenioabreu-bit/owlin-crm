@@ -1,0 +1,74 @@
+<%- include('partials/topo') %>
+<%
+  const pct = (v, alvo) => alvo ? Math.min(100, Math.round((v / alvo) * 100)) : 0;
+  const moeda = (v) => v == null ? '—' : fmtMoeda(v);
+  const linha = (ind) => [
+    ['Tentativas', ind.tentativas], ['Ligações', ind.ligacoes], ['Contatos', ind.contatos],
+    ['Agendamentos', ind.agendamentos], ['Shows (vendas)', ind.shows], ['No-shows', ind.noShows],
+    ['Conversão da reunião', ind.conversao == null ? '—' : ind.conversao + '%'],
+    ['Ciclo de venda', ind.cicloDias == null ? '—' : ind.cicloDias + ' dias'],
+    ['Ticket médio', moeda(ind.ticket)],
+    ['Horas trabalhadas', duracao(ind.horas)], ['Horas por carga', duracao(ind.horasPorCarga)], ['Tempo por lead', duracao(ind.tempoLead)]
+  ];
+%>
+<header class="cabecalho">
+  <div>
+    <h1>Painel de vendas</h1>
+    <p class="sub">Meta de referência: <%= metaEquipe.dia %> agendamentos por dia, <%= metaEquipe.semana %> por semana, por pessoa.</p>
+  </div>
+  <div class="acoes">
+    <div class="alternar">
+      <% for (const [k, p] of Object.entries(PERIODOS)) { %><a href="/comercial/painel?periodo=<%= k %>" class="<%= k === periodo ? 'ativo' : '' %>"><%= p.rotulo %></a><% } %>
+    </div>
+  </div>
+</header>
+
+<section class="cartao">
+  <h2>Equipe <span class="contagem-fila"><%= equipe.n %> pessoa<%= equipe.n === 1 ? '' : 's' %></span></h2>
+  <div class="meta-barra" title="Agendamentos da equipe no período">
+    <div class="meta-texto"><strong><%= equipe.ind.agendamentos %></strong> de <%= equipe.alvo %> agendamentos (<%= pct(equipe.ind.agendamentos, equipe.alvo) %>%)</div>
+    <div class="meta-trilho"><div class="meta-feito" style="width: <%= pct(equipe.ind.agendamentos, equipe.alvo) %>%"></div></div>
+  </div>
+  <div class="grade-indicadores">
+    <% for (const [r, v] of linha(equipe.ind)) { %><div class="indicador"><div class="numero"><%= v %></div><div class="rotulo"><%= r %></div></div><% } %>
+  </div>
+</section>
+
+<% for (const p of pessoas) { %>
+<section class="cartao">
+  <h2><%= p.nome %> <span class="contagem-fila"><%= PERFIS_VENDAS[p.perfil_vendas] || 'Vendedor' %></span></h2>
+  <div class="meta-barra">
+    <div class="meta-texto"><strong><%= p.ind.agendamentos %></strong> de <%= p.alvo %> agendamentos (<%= pct(p.ind.agendamentos, p.alvo) %>%)<%= p.meta.propria ? ' · meta própria' : '' %></div>
+    <div class="meta-trilho"><div class="meta-feito" style="width: <%= pct(p.ind.agendamentos, p.alvo) %>%"></div></div>
+  </div>
+  <div class="grade-indicadores">
+    <% for (const [r, v] of linha(p.ind)) { %><div class="indicador"><div class="numero"><%= v %></div><div class="rotulo"><%= r %></div></div><% } %>
+  </div>
+</section>
+<% } %>
+
+<% if (gestor) { %>
+<section class="cartao" id="metas">
+  <h2>Metas</h2>
+  <p class="mini">A meta da equipe vale para cada pessoa. Se quiser, dê uma meta própria a alguém; ela substitui a da equipe para essa pessoa. No mês, a meta é 4 semanas.</p>
+  <form method="post" action="/comercial/painel/metas" class="filtros">
+    <input type="hidden" name="usuario_id" value="0">
+    <strong>Equipe</strong>
+    <label class="marcar">por dia <input type="number" name="dia" min="0" max="100" value="<%= metaEquipe.dia %>" style="width: 80px"></label>
+    <label class="marcar">por semana <input type="number" name="semana" min="0" max="500" value="<%= metaEquipe.semana %>" style="width: 80px"></label>
+    <button type="submit" class="botao">Salvar</button>
+  </form>
+  <% for (const p of pessoas) { %>
+  <form method="post" action="/comercial/painel/metas" class="filtros">
+    <input type="hidden" name="usuario_id" value="<%= p.id %>">
+    <strong><%= p.nome %></strong>
+    <label class="marcar">por dia <input type="number" name="dia" min="0" max="100" value="<%= p.meta.dia %>" style="width: 80px"></label>
+    <label class="marcar">por semana <input type="number" name="semana" min="0" max="500" value="<%= p.meta.semana %>" style="width: 80px"></label>
+    <button type="submit" class="botao">Meta própria</button>
+    <% if (p.meta.propria) { %><button type="submit" name="remover" value="1" class="botao">Usar a da equipe</button><% } %>
+  </form>
+  <% } %>
+</section>
+<% } %>
+<p class="mini">Agendamentos contam quando a reunião é marcada; shows e no-shows, quando são registrados. Horas vêm do contador de expediente (barra lateral); tempo por lead é de abrir a ficha até tabular.</p>
+<%- include('partials/rodape') %>

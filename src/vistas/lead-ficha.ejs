@@ -1,5 +1,7 @@
 <%- include('partials/topo') %>
-<% const podeEditar = usuario.nivel !== 'leitura'; %>
+<% const deOutro = lead.responsavel_id && lead.responsavel_id !== usuario.id && !ehGestor(usuario);
+   const podeEditar = usuario.nivel !== 'leitura' && !deOutro;
+   const fecha = podeEditar && podeFechar(usuario); %>
 <header class="cabecalho">
   <div>
     <h1><%= lead.empresa || lead.nome || 'Lead' %></h1>
@@ -18,7 +20,7 @@
     <% if (podeEditar && !lead.responsavel_id && ['novo', 'validado'].includes(lead.status)) { %>
       <form method="post" action="/comercial/<%= lead.id %>/pegar"><button type="submit" class="botao primario">Pegar para minha fila</button></form>
     <% } %>
-    <% if (usuario.nivel === 'admin' && lead.responsavel_id && lead.responsavel_id !== usuario.id) { %>
+    <% if (ehGestor(usuario) && usuario.nivel !== 'leitura' && lead.responsavel_id && lead.responsavel_id !== usuario.id) { %>
       <form method="post" action="/comercial/<%= lead.id %>/devolver" onsubmit="return confirm('Devolver este lead para a base?')"><button type="submit" class="botao">Devolver para a base</button></form>
     <% } %>
     <% if (usuario.nivel === 'admin') { %>
@@ -46,6 +48,7 @@
   const botaoEtapa = (st, texto, classe) => `<form method="post" action="/comercial/${lead.id}/status"><input type="hidden" name="status" value="${st}"><button type="submit" class="botao ${classe || ''}">${texto}</button></form>`;
   const botaoCliente = `<form method="post" action="/comercial/${lead.id}/converter" onsubmit="return confirm('Cadastrar este lead como cliente?')"><button type="submit" class="botao primario">🎉 Fechou: cadastrar como cliente</button></form>`;
 %>
+<% if (deOutro) { %><div class="atencao-fila">Este lead está na fila de <%= lead.responsavel %>: você vê, mas só a pessoa (ou o gestor) mexe nele.</div><% } %>
 <section class="cartao proximo-passo">
   <div class="etapas">
     <% for (const [k, st] of ORDEM.entries()) { %>
@@ -98,10 +101,10 @@
       <%- botaoEtapa('proposta', '📨 Enviei a proposta', 'primario') %>
       <%- botaoEtapa('perdido', 'Perdemos', 'perigo') %>
     <% } else if (lead.status === 'proposta') { %>
-      <%- botaoCliente %>
+      <% if (fecha) { %><%- botaoCliente %><% } else { %><span class="mini">O vendedor conduz a reunião e fecha a venda.</span><% } %>
       <%- botaoEtapa('perdido', 'Perdemos', 'perigo') %>
     <% } else if (lead.status === 'ganho') { %>
-      <% if (lead.cliente_id) { %><a class="botao primario" href="/clientes/<%= lead.cliente_id %>">Ver cliente</a><% } else { %><%- botaoCliente %><% } %>
+      <% if (lead.cliente_id) { %><a class="botao primario" href="/clientes/<%= lead.cliente_id %>">Ver cliente</a><% } else if (fecha) { %><%- botaoCliente %><% } %>
     <% } else { %>
       <%- botaoEtapa('em_contato', 'Reabrir: voltar a conversar', 'primario') %>
     <% } %>
@@ -194,14 +197,14 @@
         <% if (r.status === 'agendada' && podeEditar) { %>
           <div class="acoes">
             <a class="botao" href="<%= F.linkGoogleAgenda(lead, r) %>" target="_blank" rel="noopener">📅 Convite no Google Agenda</a>
-            <form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" onsubmit="return confirm('Registrar no-show? Depois, remarque.')"><input type="hidden" name="acao" value="no_show"><button type="submit" class="botao">No-show</button></form>
+            <% if (fecha) { %><form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" onsubmit="return confirm('Registrar no-show? Depois, remarque.')"><input type="hidden" name="acao" value="no_show"><button type="submit" class="botao">No-show</button></form><% } %>
             <form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" onsubmit="return confirm('Cancelar esta reunião?')"><input type="hidden" name="acao" value="cancelar"><button type="submit" class="botao perigo">Cancelar</button></form>
           </div>
-          <form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" class="formulario show-venda">
+          <% if (fecha) { %><form method="post" action="/comercial/<%= lead.id %>/reuniao/<%= r.id %>" class="formulario show-venda">
             <input type="hidden" name="acao" value="show">
             <label>Promessas feitas e combinados <span class="mini">(vão para o dossiê do cliente)</span><textarea name="promessas" rows="2" placeholder="Escopo, prazo, preço, descontos, o que foi prometido…"></textarea></label>
             <button type="submit" class="botao primario">🎉 Aconteceu: show é venda, cadastrar cliente</button>
-          </form>
+          </form><% } else { %><p class="mini">O vendedor conduz a reunião e marca show ou no-show.</p><% } %>
         <% } %>
       </div>
     <% } %>

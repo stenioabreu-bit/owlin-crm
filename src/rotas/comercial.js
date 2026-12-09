@@ -6,7 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const XLSX = require('xlsx');
 const { db, dirDados } = require('../db');
-const { requireNivel } = require('../auth');
+const { requireNivel, ehGestor, podeFechar } = require('../auth');
 const { auditar } = require('../seguranca');
 const pdfBuilder = require('./pdf-builder');
 const fila = require('../fila');
@@ -97,10 +97,13 @@ rotas.get('/comercial', (req, res) => {
   const ver = req.query.ver === 'lista' || status ? 'lista' : 'funil';
   // De quem: todos, só os meus ou só os da base (sem responsável)
   const de = ['meus', 'base'].includes(req.query.de) ? req.query.de : 'todos';
+  // SDR e vendedor veem a própria fila e a base; o gestor vê todas as filas (RN-32a, RN-33)
+  const gestor = ehGestor(req.session.usuario);
   let sql = `SELECT l.*, u.nome AS responsavel FROM leads l LEFT JOIN usuarios u ON u.id = l.responsavel_id WHERE 1=1`;
   const params = [];
   if (de === 'meus') { sql += ' AND l.responsavel_id = ?'; params.push(req.session.usuario.id); }
   if (de === 'base') sql += ' AND l.responsavel_id IS NULL';
+  if (de === 'todos' && !gestor) { sql += ' AND (l.responsavel_id IS NULL OR l.responsavel_id = ?)'; params.push(req.session.usuario.id); }
   if (q) {
     sql += ' AND (l.nome LIKE ? OR l.empresa LIKE ? OR l.email LIKE ? OR l.site LIKE ? OR l.telefone LIKE ? OR l.whatsapp LIKE ? OR l.cidade LIKE ? OR l.segmento LIKE ?)';
     const like = `%${q}%`;
@@ -111,8 +114,10 @@ rotas.get('/comercial', (req, res) => {
   if (ver === 'lista') sql += ' LIMIT 300';
   const leads = db.prepare(sql).all(...params).map((l) => ({ ...l, nota: notaDe(l) }));
   const porStatus = {};
-  const filtroDe = de === 'meus' ? ' WHERE responsavel_id = ?' : de === 'base' ? ' WHERE responsavel_id IS NULL' : '';
-  for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM leads${filtroDe} GROUP BY status`).all(...(de === 'meus' ? [req.session.usuario.id] : []))) porStatus[r.status] = r.n;
+  const filtroDe = de === 'meus' ? ' WHERE responsavel_id = ?' : de === 'base' ? ' WHERE responsavel_id IS NULL'
+    : gestor ? '' : ' WHERE (responsavel_id IS NULL OR responsavel_id = ?)';
+  const pFiltro = de === 'meus' || (de === 'todos' && !gestor) ? [req.session.usuario.id] : [];
+  for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM leads${filtroDe} GROUP BY status`).all(...pFiltro)) porStatus[r.status] = r.n;
 
   // Funil: uma coluna por etapa, maiores notas primeiro
   const colunas = {};
@@ -123,7 +128,7 @@ rotas.get('/comercial', (req, res) => {
       colunas[st] = { total: da.length, leads: da.slice(0, POR_COLUNA) };
     }
   }
-  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, de, porStatus, ver, colunas, ETAPAS, largo: ver === 'funil' });
+  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, de, gestor, porStatus, ver, colunas, ETAPAS, largo: ver === 'funil' });
 });
 
 // ---- Cadastro manual ----
@@ -355,6 +360,7 @@ rotas.get('/comercial/:id(\\d+)', (req, res, next) => {
     try { produtos = JSON.parse(lead.produtos_sugeridos); } catch { produtos = []; }
   }
   const usuarios = db.prepare('SELECT id, nome FROM usuarios WHERE ativo = 1 ORDER BY nome').all();
+  require('../vendas').abriuFicha(req.session, lead.id); // tempo por lead (RN-34)
   // Apresentação do PDF Builder: a que já existe ou o que a nova traria marcado
   const bibliotecaPronta = pdfBuilder.bibliotecaPronta();
   const apresentacao = pdfBuilder.situacaoApresentacao(lead.apresentacao_id);
@@ -389,6 +395,11 @@ rotas.post('/comercial/:id(\\d+)', requireNivel('equipe'), (req, res, next) => {
 
 rotas.post('/comercial/:id(\\d+)/status', requireNivel('equipe'), (req, res) => {
   const status = ['novo', 'validado', 'em_contato', 'proposta', 'ganho', 'perdido'].includes(req.body.status) ? req.body.status : null;
+  if (status === 'ganho' && !podeFechar(req.session.usuario)) {
+    if ((req.get('accept') || '').includes('application/json')) return res.status(403).json({ erro: 'Só o vendedor fecha a venda.' });
+    req.session.flash = 'Só o vendedor fecha a venda (o SDR agenda a reunião).';
+    return res.redirect(`/comercial/${req.params.id}`);
+  }
   if (status) {
     // Saiu de Perdido: o motivo da perda deixa de valer
     db.prepare(`UPDATE leads SET status = ?, motivo_perda = CASE WHEN ? = 'perdido' THEN motivo_perda ELSE NULL END,
@@ -438,6 +449,10 @@ rotas.post('/comercial/:id(\\d+)/converter', requireNivel('equipe'), (req, res, 
   if (!lead) return next();
   if (lead.cliente_id) {
     req.session.flash = 'Este lead já foi convertido em cliente.';
+    return res.redirect(`/comercial/${lead.id}`);
+  }
+  if (!podeFechar(req.session.usuario)) {
+    req.session.flash = 'Só o vendedor fecha a venda e cadastra o cliente (o SDR agenda a reunião).';
     return res.redirect(`/comercial/${lead.id}`);
   }
   // Os dados do lead e o dossiê de venda passam para a ficha do cliente (RN-26, RN-27)

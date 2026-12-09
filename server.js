@@ -92,6 +92,8 @@ app.locals.STATUS_LEAD = {
 };
 
 Object.assign(app.locals, (({ CANAIS, RESULTADOS }) => ({ CANAIS_CONTATO: CANAIS, RESULTADOS_CONTATO: RESULTADOS }))(require('./src/fila')));
+Object.assign(app.locals, (({ ehGestor, podeFechar }) => ({ ehGestor, podeFechar }))(require('./src/auth')));
+app.locals.PERFIS_VENDAS = { sdr: 'SDR', vendedor: 'Vendedor', gestor: 'Gestor' };
 // Regras automáticas da fila (lead parado volta para a base, reciclagem vencida volta como novo)
 require('./src/fila').iniciarRelogio();
 
@@ -116,6 +118,13 @@ app.use((req, res, next) => {
 
 app.use(require('./src/rotas/auth'));
 app.use(requireLogin); // tudo abaixo exige login
+// Contador de horas na barra lateral (RN-34)
+app.use((req, res, next) => {
+  const u = req.session.usuario;
+  res.locals.expediente = u && u.nivel !== 'leitura' ? require('./src/vendas').expediente(u.id) : null;
+  next();
+});
+app.use(require('./src/rotas/vendas'));
 app.use(require('./src/rotas/painel'));
 app.use(require('./src/rotas/agenda'));
 app.use(require('./src/rotas/tarefas'));
@@ -123,6 +132,7 @@ app.use(require('./src/rotas/reunioes'));
 app.use(require('./src/rotas/health'));
 app.use(require('./src/rotas/clientes'));
 app.use(require('./src/rotas/financeiro'));
+app.use('/comercial/:id(\\d+)',require('./src/auth').requireDonoDoLead);
 app.use(require('./src/rotas/fila'));
 app.use(require('./src/rotas/comercial'));
 app.use(require('./src/rotas/servicos'));

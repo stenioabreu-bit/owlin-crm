@@ -1,7 +1,7 @@
 // Minha fila (vendedor) e visão do gestor: cargas da base, tentativas, desqualificação.
 const express = require('express');
 const { db } = require('../db');
-const { requireNivel } = require('../auth');
+const { requireNivel, requireGestor, ehGestor, podeFechar } = require('../auth');
 const { auditar } = require('../seguranca');
 const fila = require('../fila');
 
@@ -10,7 +10,7 @@ const rotas = express.Router();
 rotas.get('/comercial/fila', (req, res) => {
   fila.aplicarRegras();
   const uid = req.session.usuario.id;
-  const ehAdmin = req.session.usuario.nivel === 'admin';
+  const ehAdmin = ehGestor(req.session.usuario);
   res.render('fila', {
     titulo: 'Minha fila', ativo: 'fila',
     minha: fila.filaDe(uid),
@@ -45,7 +45,8 @@ const leadOu404 = (req, res, next) => {
 
 rotas.post('/comercial/:id(\\d+)/tentativa', requireNivel('equipe'), leadOu404, (req, res) => {
   const r = fila.registrarTentativa(req.lead, req.session.usuario.id, {
-    canal: req.body.canal, resultado: req.body.resultado, observacao: req.body.observacao, retorno: req.body.retorno
+    canal: req.body.canal, resultado: req.body.resultado, observacao: req.body.observacao, retorno: req.body.retorno,
+    duracao: require('../vendas').tempoNaFicha(req.session, req.lead.id)
   });
   req.session.flash = r.ok ? r.msg : r.erro;
   res.redirect(req.body.voltar === 'fila' && r.ok ? '/comercial/fila' : `/comercial/${req.lead.id}#tentativas`);
@@ -66,7 +67,7 @@ rotas.post('/comercial/:id(\\d+)/pegar', requireNivel('equipe'), leadOu404, (req
 });
 
 // Gestor devolve um lead para a base (ex.: vendedor ausente, RN-21)
-rotas.post('/comercial/:id(\\d+)/devolver', requireNivel('admin'), leadOu404, (req, res) => {
+rotas.post('/comercial/:id(\\d+)/devolver', requireGestor, leadOu404, (req, res) => {
   db.prepare(`UPDATE leads SET responsavel_id = NULL, carga_id = NULL, carregado_em = NULL, atualizado_em = datetime('now','localtime') WHERE id = ?`).run(req.lead.id);
   req.session.flash = 'Lead devolvido para a base.';
   res.redirect(`/comercial/${req.lead.id}`);
@@ -84,6 +85,10 @@ rotas.post('/comercial/:id(\\d+)/reuniao',requireNivel('equipe'), leadOu404, (re
 rotas.post('/comercial/:id(\\d+)/reuniao/:rid(\\d+)',requireNivel('equipe'), leadOu404, (req, res, next) => {
   const reuniao = db.prepare('SELECT * FROM reunioes_lead WHERE id = ? AND lead_id = ?').get(req.params.rid, req.lead.id);
   if (!reuniao) return next();
+  if (['show', 'no_show'].includes(req.body.acao) && !podeFechar(req.session.usuario)) {
+    req.session.flash = 'Quem conduz a reunião e fecha a venda é o vendedor: o SDR agenda, mas não marca show nem no-show.';
+    return res.redirect(`/comercial/${req.lead.id}#reunioes`);
+  }
   const r = fila.marcarReuniao(reuniao, req.lead, req.session.usuario.id, req.body.acao, { promessas: req.body.promessas });
   if (r.ok && req.body.acao === 'show') auditar(req, 'converteu lead em cliente (show)', req.lead.empresa || req.lead.nome || `#${req.lead.id}`);
   req.session.flash = r.ok ? r.msg : r.erro;
@@ -91,7 +96,7 @@ rotas.post('/comercial/:id(\\d+)/reuniao/:rid(\\d+)',requireNivel('equipe'), lea
 });
 
 // RN-14: lista de motivos editável pelo gestor
-rotas.post('/comercial/fila/motivos', requireNivel('admin'), (req, res) => {
+rotas.post('/comercial/fila/motivos', requireGestor, (req, res) => {
   const nome = String(req.body.nome || '').trim().slice(0, 60);
   if (nome) {
     db.prepare('INSERT INTO motivos_desqualificacao (nome) VALUES (?) ON CONFLICT(nome) DO UPDATE SET ativo = 1').run(nome);
@@ -100,7 +105,7 @@ rotas.post('/comercial/fila/motivos', requireNivel('admin'), (req, res) => {
   res.redirect('/comercial/fila#motivos');
 });
 
-rotas.post('/comercial/fila/motivos/:id(\\d+)', requireNivel('admin'), (req, res) => {
+rotas.post('/comercial/fila/motivos/:id(\\d+)', requireGestor, (req, res) => {
   db.prepare('UPDATE motivos_desqualificacao SET ativo = ? WHERE id = ?').run(req.body.ativo === '1' ? 1 : 0, req.params.id);
   res.redirect('/comercial/fila#motivos');
 });

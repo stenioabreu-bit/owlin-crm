@@ -9,7 +9,7 @@
   </div>
   <div class="acoes">
     <div class="alternar" title="De quem são os leads">
-      <a href="<%= url({ de: '' }) %>" class="<%= de === 'todos' ? 'ativo' : '' %>">Todos</a>
+      <a href="<%= url({ de: '' }) %>" class="<%= de === 'todos' ? 'ativo' : '' %>"><%= gestor ? 'Todos' : 'Meus e base' %></a>
       <a href="<%= url({ de: 'meus' }) %>" class="<%= de === 'meus' ? 'ativo' : '' %>">Meus</a>
       <a href="<%= url({ de: 'base' }) %>" class="<%= de === 'base' ? 'ativo' : '' %>">Na base</a>
     </div>

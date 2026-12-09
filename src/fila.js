@@ -138,7 +138,7 @@ function reciclar(leadId, motivo) {
 }
 
 // RN-17 a RN-20: registra a tentativa e aplica o resultado. Devolve a mensagem para o vendedor.
-function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno }) {
+function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno, duracao }) {
   if (!CANAIS[canal]) return { ok: false, erro: 'Escolha o canal do contato.' };
   if (!RESULTADOS[resultado]) return { ok: false, erro: 'Escolha o resultado do contato.' };
   const retornoEm = dataHoraValida(retorno);
@@ -147,8 +147,8 @@ function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno }
   const obs = String(observacao || '').trim().slice(0, 1000) || null;
 
   const t = agora();
-  db.prepare('INSERT INTO tentativas_contato (lead_id, usuario_id, canal, resultado, observacao, retorno_em, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(lead.id, uid, canal, resultado, obs, retornoEm, t);
+  db.prepare('INSERT INTO tentativas_contato (lead_id, usuario_id, canal, resultado, observacao, retorno_em, criado_em, duracao_seg) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(lead.id, uid, canal, resultado, obs, retornoEm, t, duracao || null);
   const inicio = lead.cadencia_inicio || t;
   // Quem tabula um lead da base passa a ser o responsável por ele
   db.prepare(`UPDATE leads SET ultima_tentativa_em = ?, cadencia_inicio = ?, responsavel_id = COALESCE(responsavel_id, ?),

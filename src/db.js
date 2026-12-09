@@ -414,6 +414,22 @@ CREATE TABLE IF NOT EXISTS reunioes_lead (
   atualizado_em TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_reunioes_lead_data ON reunioes_lead(data);
+-- Metas (RN-29, RN-30): usuario_id 0 = meta padrão da equipe (por pessoa); outro = meta própria do vendedor
+CREATE TABLE IF NOT EXISTS metas_vendas (
+  usuario_id INTEGER PRIMARY KEY,
+  agendamentos_dia INTEGER NOT NULL DEFAULT 3,
+  agendamentos_semana INTEGER NOT NULL DEFAULT 15
+);
+-- Contador de horas (RN-34): sessão de trabalho com pausas
+CREATE TABLE IF NOT EXISTS sessoes_trabalho (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+  inicio TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  fim TEXT,
+  pausa_inicio TEXT,
+  pausado_seg INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_sessoes_trabalho_usuario ON sessoes_trabalho(usuario_id, inicio);
 CREATE INDEX IF NOT EXISTS idx_tentativas_lead ON tentativas_contato(lead_id);
 CREATE INDEX IF NOT EXISTS idx_carga_leads_lead ON carga_leads(lead_id);
 `);
@@ -441,6 +457,11 @@ if (db.prepare('SELECT COUNT(*) AS n FROM motivos_desqualificacao').get().n === 
     `);
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_leads_responsavel ON leads(responsavel_id)');
+  // Perfil no time de vendas (RN-32): sdr | vendedor | gestor. "vendedor" é o cenário atual (híbrido).
+  garantirColuna('usuarios', 'perfil_vendas', "TEXT NOT NULL DEFAULT 'vendedor'");
+  // Tempo do lead: de abrir a ficha até tabular (RN-34)
+  garantirColuna('tentativas_contato', 'duracao_seg', 'INTEGER');
+  db.prepare('INSERT OR IGNORE INTO metas_vendas (usuario_id) VALUES (0)').run();
 }
 // Verificação em duas etapas (TOTP)
 garantirColuna('usuarios', 'totp_segredo', 'TEXT');

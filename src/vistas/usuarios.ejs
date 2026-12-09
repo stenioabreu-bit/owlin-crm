@@ -23,6 +23,11 @@
       <label>Senha inicial * (mín. 8)
         <input type="password" name="senha" minlength="8" required>
       </label>
+      <label>Vendas
+        <select name="perfil_vendas">
+          <% for (const [valor, rotulo] of Object.entries(PERFIS_VENDAS)) { %><option value="<%= valor %>" <%= valor === 'vendedor' ? 'selected' : '' %>><%= rotulo %></option><% } %>
+        </select>
+      </label>
       <label>Nível *
         <select name="nivel" required>
           <% for (const [valor, rotulo] of Object.entries(NIVEIS)) { %>
@@ -33,12 +38,12 @@
     </div>
     <button type="submit" class="botao primario">Criar usuário</button>
   </form>
-  <p class="mini">Níveis: Administrador gerencia tudo, inclusive usuários e integrações. Equipe faz cadastros e registra interações. Leitura só consulta.</p>
+  <p class="mini">Níveis: Administrador gerencia tudo, inclusive usuários e integrações. Equipe faz cadastros e registra interações. Leitura só consulta. Vendas: SDR prospecta, qualifica e agenda; Vendedor faz tudo do SDR e também conduz a reunião e fecha a venda; Gestor vê todas as filas, lotes e metas.</p>
 </section>
 
 <section class="cartao">
   <table>
-    <thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Situação</th><th>Nova senha</th><th></th></tr></thead>
+    <thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Vendas</th><th>Situação</th><th>Nova senha</th><th></th></tr></thead>
     <tbody>
     <% for (const u of usuarios) { %>
       <tr>
@@ -50,6 +55,11 @@
               <% for (const [valor, rotulo] of Object.entries(NIVEIS)) { %>
                 <option value="<%= valor %>" <%= u.nivel === valor ? 'selected' : '' %>><%= rotulo %></option>
               <% } %>
+            </select>
+          </td>
+          <td>
+            <select name="perfil_vendas">
+              <% for (const [valor, rotulo] of Object.entries(PERFIS_VENDAS)) { %><option value="<%= valor %>" <%= u.perfil_vendas === valor ? 'selected' : '' %>><%= rotulo %></option><% } %>
             </select>
           </td>
           <td>

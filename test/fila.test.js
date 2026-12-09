@@ -237,3 +237,91 @@ test('reunião: agendar pela tabulação, no-show conta, show é venda e o clien
   assert.match(cli.observacoes, /Sócios: ANA TESTE/);
   assert.strictEqual(amb.db.prepare('SELECT COUNT(*) AS n FROM interacoes WHERE cliente_id = ?').get(cli.id).n, 1);
 });
+
+test('perfis: SDR agenda mas não fecha; lead de outro só o gestor mexe; funil mostra só a própria fila e a base', async () => {
+  limpar();
+  amb.db.prepare('DELETE FROM reunioes_lead').run();
+  amb.db.prepare("UPDATE usuarios SET perfil_vendas = 'sdr' WHERE id = ?").run(amb.ids.equipe);
+  try {
+    const ins = amb.db.prepare("INSERT INTO leads (empresa, status, responsavel_id) VALUES (?, 'em_contato', ?)");
+    const meu = ins.run('Do SDR Fictício', amb.ids.equipe).lastInsertRowid;
+    const doAdmin = ins.run('Do Admin Fictício', amb.ids.admin).lastInsertRowid;
+    ins.run('Da Base Fictícia', null);
+    const sdr = await amb.logado('equipe@teste.local');
+
+    const funil = (await sdr.get('/comercial?ver=lista')).texto;
+    assert.match(funil, /Do SDR Fictício/);
+    assert.match(funil, /Da Base Fictícia/);
+    assert.doesNotMatch(funil, /Do Admin Fictício/, 'não vê a fila dos outros');
+    assert.match(funil, /Meus e base/);
+
+    // Lead do admin: vê em modo leitura, não mexe
+    assert.match((await sdr.get(`/comercial/${doAdmin}`)).texto, /está na fila de Admin/);
+    assert.strictEqual((await sdr.post(`/comercial/${doAdmin}/tentativa`, { canal: 'ligacao', resultado: 'sem_contato' })).status, 403);
+
+    // Agenda, mas não marca show nem converte
+    await sdr.post(`/comercial/${meu}/reuniao`, { data: '2026-12-22', hora: '09:00' });
+    const r = amb.db.prepare('SELECT * FROM reunioes_lead WHERE lead_id = ?').get(meu);
+    assert.ok(r, 'SDR agenda');
+    await sdr.post(`/comercial/${meu}/reuniao/${r.id}`, { acao: 'show' });
+    assert.strictEqual(amb.db.prepare('SELECT status FROM reunioes_lead WHERE id = ?').get(r.id).status, 'agendada');
+    await sdr.post(`/comercial/${meu}/converter`, {});
+    assert.strictEqual(amb.db.prepare('SELECT cliente_id FROM leads WHERE id = ?').get(meu).cliente_id, null);
+    assert.doesNotMatch((await sdr.get(`/comercial/${meu}`)).texto, /show é venda, cadastrar cliente/);
+
+    // Gestor (admin) vê tudo e mexe em qualquer lead
+    const adm = await amb.logado('admin@teste.local');
+    assert.match((await adm.get('/comercial?ver=lista')).texto, /Do SDR Fictício/);
+    assert.strictEqual((await adm.post(`/comercial/${meu}/tentativa`, { canal: 'ligacao', resultado: 'contato_realizado' })).status, 302);
+
+    // Perfil é editado na tela de usuários
+    await adm.post(`/usuarios/${amb.ids.equipe}`, { nivel: 'equipe', ativo: '1', perfil_vendas: 'gestor' });
+    assert.strictEqual(amb.db.prepare('SELECT perfil_vendas FROM usuarios WHERE id = ?').get(amb.ids.equipe).perfil_vendas, 'gestor');
+    assert.match((await sdr.get('/comercial?ver=lista')).texto, /Do Admin Fictício/, 'gestor vê todas as filas');
+  } finally {
+    amb.db.prepare("UPDATE usuarios SET perfil_vendas = 'vendedor' WHERE id = ?").run(amb.ids.equipe);
+  }
+});
+
+test('contador de horas, tempo por lead, metas e painel de vendas', async () => {
+  limpar();
+  amb.db.prepare('DELETE FROM sessoes_trabalho').run();
+  const n = await amb.logado('equipe@teste.local');
+  let tela = (await n.get('/comercial/fila')).texto;
+  assert.match(tela, /value="iniciar"/);
+  await n.post('/trabalho', { acao: 'iniciar', voltar: '/comercial/fila' });
+  amb.db.prepare("UPDATE sessoes_trabalho SET inicio = datetime('now','localtime','-2 hours')").run();
+  tela = (await n.get('/comercial/fila')).texto;
+  assert.match(tela, /data-segundos="7\d{3}"/, 'cerca de 2h rodando');
+  await n.post('/trabalho', { acao: 'pausar' });
+  assert.match((await n.get('/')).texto, /value="retomar"/);
+  await n.post('/trabalho', { acao: 'retomar' });
+  const fim = await n.post('/trabalho', { acao: 'encerrar', voltar: 'https://fora.invalid' });
+  assert.strictEqual(fim.local, '/', 'não volta para fora do site');
+  assert.ok(amb.db.prepare('SELECT fim FROM sessoes_trabalho').get().fim);
+
+  // Tempo por lead: abrir a ficha e tabular
+  popularBase(1);
+  const id = amb.db.prepare('SELECT id FROM leads').get().id;
+  await n.get(`/comercial/${id}`);
+  await n.post(`/comercial/${id}/tentativa`, { canal: 'ligacao', resultado: 'contato_realizado' });
+  const t = amb.db.prepare('SELECT duracao_seg FROM tentativas_contato WHERE lead_id = ?').get(id);
+  assert.ok(t.duracao_seg !== null && t.duracao_seg < 60);
+
+  // Painel: vendedor vê só os próprios números + equipe; metas só o gestor
+  const painel = (await n.get('/comercial/painel?periodo=semana')).texto;
+  assert.match(painel, /Painel de vendas/);
+  assert.match(painel, /Horas trabalhadas/);
+  assert.match(painel, /2h00|1h5\d/);
+  assert.doesNotMatch(painel, /id="metas"/);
+  assert.doesNotMatch(painel, /<h2>Admin /);
+  assert.strictEqual((await n.post('/comercial/painel/metas', { usuario_id: '0', dia: '5', semana: '25' })).status, 403);
+  const adm = await amb.logado('admin@teste.local');
+  await adm.post('/comercial/painel/metas', { usuario_id: '0', dia: '4', semana: '20' });
+  await adm.post('/comercial/painel/metas', { usuario_id: String(amb.ids.equipe), dia: '6', semana: '30' });
+  const pAdm = (await adm.get('/comercial/painel?periodo=hoje')).texto;
+  assert.match(pAdm, /de 6 agendamentos \(0%\) · meta própria/);
+  assert.match(pAdm, /id="metas"/);
+  await adm.post('/comercial/painel/metas', { usuario_id: String(amb.ids.equipe), remover: '1' });
+  assert.strictEqual(amb.db.prepare('SELECT COUNT(*) AS n FROM metas_vendas WHERE usuario_id = ?').get(amb.ids.equipe).n, 0);
+});

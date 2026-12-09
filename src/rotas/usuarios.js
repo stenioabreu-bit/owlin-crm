@@ -5,11 +5,13 @@ const { requireNivel, encerrarSessoesDe } = require('../auth');
 const { criarPedidoRedefinicao, aplicarNovaSenha } = require('../seguranca');
 
 const rotas = express.Router();
+// Perfil no time de vendas (RN-32); inválido vira "vendedor" (o cenário atual, híbrido)
+const perfilVendas = (v) => (['sdr', 'vendedor', 'gestor'].includes(v) ? v : 'vendedor');
 
 rotas.use('/usuarios', requireNivel('admin'));
 
 rotas.get('/usuarios', (req, res) => {
-  const usuarios = db.prepare('SELECT id, nome, email, nivel, ativo, totp_ativo, criado_em FROM usuarios ORDER BY nome COLLATE NOCASE').all();
+  const usuarios = db.prepare('SELECT id, nome, email, nivel, perfil_vendas, ativo, totp_ativo, criado_em FROM usuarios ORDER BY nome COLLATE NOCASE').all();
   const linkRedefinicao = req.session.linkRedefinicao || null;
   delete req.session.linkRedefinicao;
   res.render('usuarios', { titulo: 'Usuários', ativo: 'usuarios', usuarios, linkRedefinicao });
@@ -26,8 +28,8 @@ rotas.post('/usuarios', (req, res) => {
     return res.redirect('/usuarios');
   }
   try {
-    db.prepare('INSERT INTO usuarios (nome, email, senha_hash, nivel) VALUES (?, ?, ?, ?)')
-      .run(nome.trim(), email.trim().toLowerCase(), bcrypt.hashSync(senha, 10), nivel);
+    db.prepare('INSERT INTO usuarios (nome, email, senha_hash, nivel, perfil_vendas) VALUES (?, ?, ?, ?, ?)')
+      .run(nome.trim(), email.trim().toLowerCase(), bcrypt.hashSync(senha, 10), nivel, perfilVendas(req.body.perfil_vendas));
     req.session.flash = 'Usuário criado.';
   } catch (e) {
     req.session.flash = 'Já existe um usuário com esse e-mail.';
@@ -80,7 +82,7 @@ rotas.post('/usuarios/:id', (req, res) => {
     return res.redirect('/usuarios');
   }
   const novoAtivo = ativo === '1' ? 1 : 0;
-  db.prepare('UPDATE usuarios SET nivel = ?, ativo = ? WHERE id = ?').run(nivel, novoAtivo, id);
+  db.prepare('UPDATE usuarios SET nivel = ?, ativo = ?, perfil_vendas = ? WHERE id = ?').run(nivel, novoAtivo, perfilVendas(req.body.perfil_vendas), id);
   // Desativado: as sessões abertas caem na próxima requisição (a mudança de
   // nível já vale na hora, porque o nível é relido do banco a cada requisição).
   if (antes.ativo && !novoAtivo) encerrarSessoesDe(id);
