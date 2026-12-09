@@ -38,7 +38,7 @@ test('arrastar no funil muda a etapa (JSON) e a ficha mostra o próximo passo', 
   assert.deepStrictEqual(await r.json(), { ok: true, status: 'em_contato' });
   const ficha = (await n.get(`/comercial/${id}`)).texto;
   assert.match(ficha, /Próximo passo/);
-  assert.match(ficha, /\/pdf-builder#nova\?nome=Arrasto%20Fict%C3%ADcio/);
+  assert.match(ficha, new RegExp(`action="/comercial/${id}/apresentacao"`), 'botão de montar a apresentação');
   assert.match(ficha, /class="nota amarela"[^>]*>Nota 70</);
 });
 

@@ -142,6 +142,7 @@ async function telaEditor(id) {
     h("div", { class: "topo-inicio" },
       h("div", {},
         h("button", { class: "btn peq", onclick: () => irPara("inicio") }, "← Voltar"),
+        ap.lead_id && h("a", { class: "btn peq", href: "/comercial/" + Number(ap.lead_id) + "#apresentacao", style: "margin-left:8px" }, "Ver o lead no funil"),
         h("h1", { style: "margin-top:12px" }, ap.empresa?.nome || id),
         h("div", { class: "salvo", id: "salvo" }, "Tudo salvo")),
       h("div", { class: "linha-botoes" },

@@ -61,7 +61,8 @@ src/util.js            Regras: Health Score, tentativas sem resposta, parseMoeda
 src/validador-site.js  Varredura do site dos leads e regras de produto sugerido
 src/rotas/*.js         Um arquivo por módulo (clientes, financeiro, comercial...)
 src/rotas/pdf-builder.js  PDF Builder: API JSON + tela própria em /pdf-builder (CSP libera só as fontes do Google)
-src/pdf-builder/       Motor das apresentações (motor.js, estilo.css) e a tela (publico/, JS puro)
+src/pdf-builder/       Motor das apresentações (motor.js, estilo.css), a tela (publico/, JS puro) e do-lead.js
+                       (apresentação montada a partir de um lead; as funções montar* espelham as de publico/app.js)
 src/vistas/*.ejs       As telas; partials/topo.ejs tem o menu lateral
 public/style.css       Todo o estilo
 scripts/               Dados de teste, inicialização em modo teste e o iniciar.js do atalho "Iniciar CRM.cmd"

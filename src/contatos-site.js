@@ -197,7 +197,8 @@ function contatosDasObservacoes(obs) {
 const ORIGEM_SITE = 'divulgado no site';
 const ORIGEM_MANUAL = 'informado manualmente';
 const ORIGEM_CELULAR = 'celular, não confirmado';
-const whatsappConfirmado = (origem) => /divulgado no site|manual/i.test(origem || '');
+const ORIGEM_EQUIPE = 'confirmado pela equipe'; // alguém abriu no WhatsApp e o número existe
+const whatsappConfirmado = (origem) => /divulgado no site|manual|confirmado pela equipe/i.test(origem || '');
 
 // Decide o que preencher no lead: só campos vazios (o WhatsApp não confirmado pode ser trocado pelo
 // que o site divulga). Devolve { campos, observacoesExtras, preenchidos }
@@ -255,5 +256,5 @@ function planoPreenchimento(lead, site, obs) {
 
 module.exports = {
   extrairContatos, juntarContatos, contatosDasObservacoes, planoPreenchimento, formatarTelefone,
-  tipoTelefone, linkWhatsapp, whatsappConfirmado, ORIGEM_SITE, ORIGEM_MANUAL, ORIGEM_CELULAR
+  tipoTelefone, linkWhatsapp, whatsappConfirmado, ORIGEM_SITE, ORIGEM_MANUAL, ORIGEM_CELULAR, ORIGEM_EQUIPE
 };

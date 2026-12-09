@@ -11,6 +11,7 @@ const AdmZip = require('adm-zip');
 const { dirDados } = require('../db');
 const { auditar } = require('../seguranca');
 const motor = require('../pdf-builder/motor');
+const { preencherComLead } = require('../pdf-builder/do-lead');
 
 const { P, lerYaml, salvarYaml, lerBiblioteca, conferir, montarHtml, gerarPdf, nomeDoPdf } = motor;
 motor.configurar(path.join(dirDados, 'apresentacoes'));
@@ -311,4 +312,47 @@ api.use((err, req, res, next) => {
   erro(res, 500, 'Algo deu errado: ' + err.message);
 });
 
+// ---------- Ligação com o funil de leads (usado por rotas/comercial.js) ----------
+// Situação da apresentação de um lead: existe? quais PDFs já saíram?
+function situacaoApresentacao(id) {
+  if (!id || !ID_OK.test(id)) return null;
+  const pasta = path.join(P.EMPRESAS, id);
+  const arq = path.join(pasta, 'apresentacao.yml');
+  if (!fs.existsSync(arq)) return null;
+  const ap = lerYaml(arq);
+  const nome = ap.empresa?.nome ?? id;
+  const pdf = (final) => {
+    const f = path.join(pasta, nomeDoPdf(nome, final));
+    return fs.existsSync(f) ? { url: urlDe(f), quando: fs.statSync(f).mtime } : null;
+  };
+  return { id, editor: `${BASE}#editor/${id}`, rascunho: pdf(false), final: pdf(true), pendencias: conferir(ap, lerBiblioteca()) };
+}
+
+// Cria a apresentação de um lead já com o diagnóstico que ele comprova. Devolve { id, problemas }.
+function criarApresentacaoDoLead(req, lead, validacao) {
+  const nome = String(lead.empresa || lead.nome || 'Empresa').trim();
+  let id = slug(nome), n = 2;
+  while (fs.existsSync(path.join(P.EMPRESAS, id))) id = `${slug(nome)}-${n++}`;
+  fs.mkdirSync(path.join(P.EMPRESAS, id), { recursive: true });
+  const ap = modeloNovo(nome);
+  const texto = (v) => String(v ?? '').trim().slice(0, 120);
+  ap.lead_id = lead.id; // a tela do PDF Builder mostra o atalho de volta para o lead
+  ap.empresa.segmento = texto(lead.segmento);
+  ap.empresa.cidade = texto(lead.cidade);
+  ap.contato_cliente.nome = lead.empresa ? texto(lead.nome) : '';
+  const problemas = preencherComLead(ap, lerBiblioteca(), lead, validacao);
+  salvarYaml(path.join(P.EMPRESAS, id, 'apresentacao.yml'), ap, CABECALHO);
+  auditar(req, 'pdf-builder: nova apresentação do lead', `${id} (lead ${lead.id})`);
+  return { id, problemas };
+}
+
+async function gerarPdfDaApresentacao(req, id, final) {
+  const r = await gerarPdf(id, { final });
+  if (r.ok) auditar(req, 'pdf-builder: gerou PDF ' + (final ? 'final' : 'rascunho') + ' pelo funil', id);
+  return r;
+}
+
+const bibliotecaPronta = () => fs.existsSync(path.join(P.BIB, 'owlin.yml'));
+
 module.exports = router;
+Object.assign(module.exports, { situacaoApresentacao, criarApresentacaoDoLead, gerarPdfDaApresentacao, bibliotecaPronta });

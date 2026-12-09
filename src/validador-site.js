@@ -98,6 +98,8 @@ async function validarSite(site) {
   checks.responsivo = { ok: viewport, detalhe: viewport ? 'meta viewport presente' : 'sem meta viewport (provavelmente não responsivo)' };
   const analytics = /googletagmanager\.com|google-analytics\.com|gtag\(|GTM-[A-Z0-9]+/i.test(html);
   checks.analytics = { ok: analytics, detalhe: analytics ? 'GA/GTM detectado' : 'nenhum Google Analytics/Tag Manager detectado' };
+  const pixel = /fbq\(|connect\.facebook\.net\/[^"']*fbevents\.js/i.test(html);
+  checks.pixel_meta = { ok: pixel, detalhe: pixel ? 'Meta Pixel detectado' : 'sem Meta Pixel (ou carregado só pelo GTM)' };
   const schema = /application\/ld\+json|itemtype=["']https?:\/\/schema\.org/i.test(html);
   checks.schema = { ok: schema, detalhe: schema ? 'dados estruturados presentes' : 'sem dados estruturados (schema.org)' };
 
@@ -181,6 +183,7 @@ const ROTULOS_CHECKS = {
   meta_description: 'Meta description',
   responsivo: 'Responsivo (viewport)',
   analytics: 'Google Analytics / GTM',
+  pixel_meta: 'Meta Pixel',
   schema: 'Dados estruturados (schema.org)',
   llms_txt: 'llms.txt (IA)',
   robots_ia: 'robots.txt libera bots de IA'

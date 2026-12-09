@@ -8,8 +8,11 @@ const XLSX = require('xlsx');
 const { db, dirDados } = require('../db');
 const { requireNivel } = require('../auth');
 const { auditar } = require('../seguranca');
+const pdfBuilder = require('./pdf-builder');
+const { lerBiblioteca } = require('../pdf-builder/motor');
+const { problemasDoLead, problemasNaBiblioteca } = require('../pdf-builder/do-lead');
 const { validarSite, sugerirProdutos, ROTULOS_CHECKS } = require('../validador-site');
-const { contatosDasObservacoes, planoPreenchimento, linkWhatsapp, whatsappConfirmado, formatarTelefone, ORIGEM_MANUAL } = require('../contatos-site');
+const { contatosDasObservacoes, planoPreenchimento, linkWhatsapp, whatsappConfirmado, formatarTelefone, ORIGEM_MANUAL, ORIGEM_EQUIPE, tipoTelefone } = require('../contatos-site');
 
 const rotas = express.Router();
 
@@ -342,9 +345,14 @@ rotas.get('/comercial/:id(\\d+)', (req, res, next) => {
     try { produtos = JSON.parse(lead.produtos_sugeridos); } catch { produtos = []; }
   }
   const usuarios = db.prepare('SELECT id, nome FROM usuarios WHERE ativo = 1 ORDER BY nome').all();
+  // Apresentação do PDF Builder: a que já existe ou o que a nova traria marcado
+  const bibliotecaPronta = pdfBuilder.bibliotecaPronta();
+  const apresentacao = pdfBuilder.situacaoApresentacao(lead.apresentacao_id);
+  const problemasPrevistos = !apresentacao && bibliotecaPronta
+    ? problemasNaBiblioteca(problemasDoLead(lead, validacao), lerBiblioteca()).map((x) => x.p.rotulo) : [];
   res.render('lead-ficha', {
     titulo: lead.empresa || lead.nome || 'Lead', ativo: 'comercial',
-    lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD
+    lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD, apresentacao, problemasPrevistos, bibliotecaPronta
   });
 });
 
@@ -427,6 +435,83 @@ rotas.post('/comercial/:id(\\d+)/converter', requireNivel('equipe'), (req, res, 
     .run(r.lastInsertRowid, lead.id);
   req.session.flash = 'Lead convertido em cliente. Complete o cadastro (contrato assinado, vencimento).';
   res.redirect(`/clientes/${r.lastInsertRowid}/editar`);
+});
+
+// ---- Apresentação (PDF Builder) do lead ----
+function leadComValidacao(id) {
+  const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
+  if (!lead) return {};
+  let validacao = null;
+  try { validacao = lead.validacao ? JSON.parse(lead.validacao) : null; } catch {}
+  return { lead, validacao };
+}
+
+// Cria uma vez; depois devolve sempre a mesma (se ela foi arquivada, cria outra)
+function apresentacaoDoLead(req, lead, validacao) {
+  const atual = pdfBuilder.situacaoApresentacao(lead.apresentacao_id);
+  if (atual) return { id: atual.id, nova: false };
+  const { id, problemas } = pdfBuilder.criarApresentacaoDoLead(req, lead, validacao);
+  db.prepare("UPDATE leads SET apresentacao_id = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(id, lead.id);
+  return { id, nova: true, problemas };
+}
+
+rotas.post('/comercial/:id(\\d+)/apresentacao', requireNivel('equipe'), (req, res, next) => {
+  const { lead, validacao } = leadComValidacao(req.params.id);
+  if (!lead) return next();
+  if (!pdfBuilder.bibliotecaPronta()) {
+    req.session.flash = 'O PDF Builder ainda não tem a biblioteca da OWLIN. Um administrador precisa importá-la (PDF Builder → Biblioteca).';
+    return res.redirect(`/comercial/${lead.id}#apresentacao`);
+  }
+  const r = apresentacaoDoLead(req, lead, validacao);
+  res.redirect(`/pdf-builder#editor/${r.id}`);
+});
+
+rotas.post('/comercial/:id(\\d+)/apresentacao/gerar', requireNivel('equipe'), async (req, res, next) => {
+  try {
+    const { lead, validacao } = leadComValidacao(req.params.id);
+    if (!lead) return next();
+    if (!pdfBuilder.bibliotecaPronta()) {
+      req.session.flash = 'O PDF Builder ainda não tem a biblioteca da OWLIN. Um administrador precisa importá-la (PDF Builder → Biblioteca).';
+      return res.redirect(`/comercial/${lead.id}#apresentacao`);
+    }
+    const final = req.body.final === '1';
+    const { id } = apresentacaoDoLead(req, lead, validacao);
+    const r = await pdfBuilder.gerarPdfDaApresentacao(req, id, final);
+    if (!r.ok) {
+      const n = r.problemas.length;
+      req.session.flash = `O PDF final ainda não pode sair: falta${n > 1 ? 'm' : ''} ${n} ite${n > 1 ? 'ns' : 'm'} (ex.: ${r.problemas[0]}). Complete no PDF Builder.`;
+    } else {
+      req.session.flash = (final ? 'PDF final pronto.' : 'Rascunho pronto.') + (r.avisos.length ? ' ' + r.avisos.join(' ') : '')
+        + (final && ['novo', 'validado', 'em_contato'].includes(lead.status) ? ' Quando mandar ao cliente, clique em "Enviei a proposta".' : '');
+    }
+    res.redirect(`/comercial/${lead.id}#apresentacao`);
+  } catch (e) { next(e); }
+});
+
+// ---- Contato validado pelo WhatsApp ----
+// "existe": o número abriu no WhatsApp → fica confirmado e o lead vai para Em contato.
+// "nao_existe": o número sai do campo (fica anotado nas observações) e o lead continua onde está.
+rotas.post('/comercial/:id(\\d+)/contato', requireNivel('equipe'), (req, res, next) => {
+  const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id);
+  if (!lead) return next();
+  const numero = lead.whatsapp || (tipoTelefone(lead.telefone) === 'celular' ? lead.telefone : null);
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  if (req.body.acao === 'existe') {
+    db.prepare(`UPDATE leads SET whatsapp = COALESCE(?, whatsapp), whatsapp_origem = CASE WHEN ? IS NULL THEN whatsapp_origem ELSE ? END,
+      status = CASE WHEN status IN ('novo', 'validado') THEN 'em_contato' ELSE status END, atualizado_em = datetime('now','localtime') WHERE id = ?`)
+      .run(numero, numero, ORIGEM_EQUIPE, lead.id);
+    req.session.flash = numero ? `Contato validado: o WhatsApp ${numero} existe. Lead em "Em contato".` : 'Contato validado. Lead em "Em contato".';
+  } else if (req.body.acao === 'nao_existe' && numero) {
+    const nota = `WhatsApp que não existe: ${numero} (conferido em ${hoje})`;
+    const observacoes = [lead.observacoes, nota].filter(Boolean).join('\n');
+    if (lead.whatsapp === numero) {
+      db.prepare("UPDATE leads SET whatsapp = NULL, whatsapp_origem = NULL, observacoes = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(observacoes, lead.id);
+    } else {
+      db.prepare("UPDATE leads SET observacoes = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(observacoes, lead.id);
+    }
+    req.session.flash = `Anotado: o WhatsApp ${numero} não existe. Tente o telefone, o e-mail ou valide o site para achar outro número.`;
+  }
+  res.redirect(`/comercial/${lead.id}`);
 });
 
 // ---- Exclusão (só administrador) ----
