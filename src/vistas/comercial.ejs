@@ -41,6 +41,7 @@
                 <span class="mini"><%= l.whatsapp ? '💬 ' + l.whatsapp : l.telefone || l.email || 'sem contato' %></span>
               </div>
               <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
+              <% if (l.status === 'perdido' && l.motivo_perda) { %><div class="mini motivo-perda"><%= l.motivo_perda %></div><% } %>
             </a>
           <% } %>
           <% if (col.total > col.leads.length) { %>
@@ -116,7 +117,7 @@
             <% if (!l.telefone && !l.whatsapp && !l.email) { %>—<% } %>
           </td>
           <td class="mini"><div class="corta" title="<%= l.site || '' %>"><%= l.site || '—' %></div></td>
-          <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span></td>
+          <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span><% if (l.status === 'perdido' && l.motivo_perda) { %><div class="mini motivo-perda"><%= l.motivo_perda %></div><% } %></td>
           <td class="mini"><%= prods.length ? prods.map(p => p.produto).join(', ') : (l.validado_em ? '—' : 'não validado') %></td>
         </tr>
       <% } %>

@@ -342,6 +342,8 @@ garantirColuna('leads', 'whatsapp', 'TEXT');
 garantirColuna('leads', 'whatsapp_origem', 'TEXT');
 // Apresentação do PDF Builder ligada ao lead (id da pasta em apresentacoes/empresas)
 garantirColuna('leads', 'apresentacao_id', 'TEXT');
+// Por que o lead foi perdido (ex.: "Número inexistente"); some quando o lead volta ao funil
+garantirColuna('leads', 'motivo_perda', 'TEXT');
 // Leads importados antes disso têm o WhatsApp da pesquisa só nas observações: passa para o campo
 {
   const { contatosDasObservacoes, linkWhatsapp, whatsappConfirmado } = require('./contatos-site');

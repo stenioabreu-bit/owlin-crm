@@ -406,3 +406,4 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .lista-problemas { margin: 6px 0 10px; padding-left: 20px; }
 .lista-problemas li { margin-bottom: 3px; }
 .acoes form { margin: 0; }
+.motivo-perda { color: var(--perigo); margin-top: 3px; }

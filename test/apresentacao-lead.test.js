@@ -122,10 +122,16 @@ test('Contato validado confirma o WhatsApp e leva para Em contato; Número não 
 
   const nao = novoLead({ empresa: 'Zap Não Existe', telefone: '(11) 98888-0000', status: 'validado' });
   await n.post(`/comercial/${nao}/contato`, { acao: 'nao_existe' });
-  const x = amb.db.prepare('SELECT status, whatsapp, observacoes FROM leads WHERE id = ?').get(nao);
-  assert.strictEqual(x.status, 'validado');
+  const x = amb.db.prepare('SELECT status, motivo_perda, whatsapp, observacoes FROM leads WHERE id = ?').get(nao);
+  assert.strictEqual(x.status, 'perdido');
+  assert.strictEqual(x.motivo_perda, 'Número inexistente');
   assert.match(x.observacoes, /^WhatsApp que não existe: \(11\) 98888-0000 \(conferido em /);
   const fichaNao = (await n.get(`/comercial/${nao}`)).texto;
   assert.doesNotMatch(fichaNao, /wa\.me/, 'o número que não existe não ganha botão de novo');
-  assert.match(fichaNao, /não existe \(conferido pela equipe\)/);
+  assert.match(fichaNao, /Perdido · Número inexistente/);
+  assert.match((await n.get('/comercial')).texto, /class="mini motivo-perda">Número inexistente</, 'o motivo aparece no cartão do funil');
+
+  // reabrir tira o motivo
+  await n.post(`/comercial/${nao}/status`, { status: 'em_contato' });
+  assert.strictEqual(amb.db.prepare('SELECT motivo_perda FROM leads WHERE id = ?').get(nao).motivo_perda, null);
 });

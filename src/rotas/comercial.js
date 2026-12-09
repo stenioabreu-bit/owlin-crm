@@ -378,7 +378,9 @@ rotas.post('/comercial/:id(\\d+)', requireNivel('equipe'), (req, res, next) => {
 rotas.post('/comercial/:id(\\d+)/status', requireNivel('equipe'), (req, res) => {
   const status = ['novo', 'validado', 'em_contato', 'proposta', 'ganho', 'perdido'].includes(req.body.status) ? req.body.status : null;
   if (status) {
-    db.prepare("UPDATE leads SET status = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(status, req.params.id);
+    // Saiu de Perdido: o motivo da perda deixa de valer
+    db.prepare(`UPDATE leads SET status = ?, motivo_perda = CASE WHEN ? = 'perdido' THEN motivo_perda ELSE NULL END,
+      atualizado_em = datetime('now','localtime') WHERE id = ?`).run(status, status, req.params.id);
   }
   // Arrastar no funil manda por fetch e espera JSON
   if ((req.get('accept') || '').includes('application/json')) {
@@ -489,8 +491,10 @@ rotas.post('/comercial/:id(\\d+)/apresentacao/gerar', requireNivel('equipe'), as
 });
 
 // ---- Contato validado pelo WhatsApp ----
+const MOTIVO_NUMERO_INEXISTENTE = 'Número inexistente';
 // "existe": o número abriu no WhatsApp → fica confirmado e o lead vai para Em contato.
-// "nao_existe": o número sai do campo (fica anotado nas observações) e o lead continua onde está.
+// "nao_existe": o número sai do campo (fica anotado nas observações) e o lead vai para Perdido,
+// com o motivo "Número inexistente".
 rotas.post('/comercial/:id(\\d+)/contato', requireNivel('equipe'), (req, res, next) => {
   const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(req.params.id);
   if (!lead) return next();
@@ -498,18 +502,18 @@ rotas.post('/comercial/:id(\\d+)/contato', requireNivel('equipe'), (req, res, ne
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
   if (req.body.acao === 'existe') {
     db.prepare(`UPDATE leads SET whatsapp = COALESCE(?, whatsapp), whatsapp_origem = CASE WHEN ? IS NULL THEN whatsapp_origem ELSE ? END,
-      status = CASE WHEN status IN ('novo', 'validado') THEN 'em_contato' ELSE status END, atualizado_em = datetime('now','localtime') WHERE id = ?`)
+      status = CASE WHEN status IN ('novo', 'validado') THEN 'em_contato' ELSE status END, motivo_perda = NULL,
+      atualizado_em = datetime('now','localtime') WHERE id = ?`)
       .run(numero, numero, ORIGEM_EQUIPE, lead.id);
     req.session.flash = numero ? `Contato validado: o WhatsApp ${numero} existe. Lead em "Em contato".` : 'Contato validado. Lead em "Em contato".';
   } else if (req.body.acao === 'nao_existe' && numero) {
     const nota = `WhatsApp que não existe: ${numero} (conferido em ${hoje})`;
     const observacoes = [lead.observacoes, nota].filter(Boolean).join('\n');
-    if (lead.whatsapp === numero) {
-      db.prepare("UPDATE leads SET whatsapp = NULL, whatsapp_origem = NULL, observacoes = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(observacoes, lead.id);
-    } else {
-      db.prepare("UPDATE leads SET observacoes = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(observacoes, lead.id);
-    }
-    req.session.flash = `Anotado: o WhatsApp ${numero} não existe. Tente o telefone, o e-mail ou valide o site para achar outro número.`;
+    const tirarNumero = lead.whatsapp === numero;
+    db.prepare(`UPDATE leads SET observacoes = ?, status = 'perdido', motivo_perda = ?,
+      whatsapp = CASE WHEN ? THEN NULL ELSE whatsapp END, whatsapp_origem = CASE WHEN ? THEN NULL ELSE whatsapp_origem END,
+      atualizado_em = datetime('now','localtime') WHERE id = ?`).run(observacoes, MOTIVO_NUMERO_INEXISTENTE, tirarNumero ? 1 : 0, tirarNumero ? 1 : 0, lead.id);
+    req.session.flash = `Lead marcado como perdido: ${MOTIVO_NUMERO_INEXISTENTE} (${numero}). Se achar outro contato, reabra o lead.`;
   }
   res.redirect(`/comercial/${lead.id}`);
 });
