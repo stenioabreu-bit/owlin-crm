@@ -344,7 +344,7 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .cabecalho .acoes { margin-top: 0; flex-wrap: wrap; align-items: center; }
 
 /* Funil (kanban por etapa) */
-.funil { display: grid; grid-template-columns: repeat(7, minmax(160px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.funil { display: grid; grid-template-columns: repeat(7, minmax(215px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
 .coluna-funil { background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; min-height: 200px; transition: border-color .15s; }
 .coluna-funil.alvo { border-color: var(--amarelo); background: rgba(253, 227, 6, .04); }
 .coluna-funil header { padding: 12px 14px 10px; border-bottom: 2px solid var(--borda); }
@@ -369,6 +369,9 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .cartao-lead { min-width: 0; overflow: hidden; flex-shrink: 0; } /* sem flex-shrink 0 a coluna espreme os cartões */
 .cartao-lead .mini { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cartao-lead .mini.quebra { white-space: normal; }
+.cartao-lead .dados-cartao { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--borda); }
+.cartao-lead .dados-cartao .ic { display: inline-block; width: 18px; opacity: .8; }
+.cartao-lead .dono-cartao { margin-left: auto; text-align: right; }
 .ver-mais { text-align: center; padding: 4px; }
 .vazio-coluna { text-align: center; padding: 14px 0; }
 

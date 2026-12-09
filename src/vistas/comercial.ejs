@@ -45,9 +45,16 @@
                data-id="<%= l.id %>" data-cliente="<%= l.cliente_id ? '1' : '' %>" data-nome="<%= l.empresa || l.nome || 'lead' %>">
               <strong class="nome-lead"><%= l.empresa || l.nome || '(sem nome)' %></strong>
               <div class="mini quebra"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
+              <div class="dados-cartao">
+                <% if (l.nome && l.nome !== l.empresa) { %><div class="mini" title="Contato"><span class="ic">👤</span><%= l.nome %></div><% } %>
+                <% if (l.whatsapp || l.telefone) { %><div class="mini" title="Telefone"><span class="ic"><%= l.whatsapp ? '💬' : '📞' %></span><%= l.whatsapp || l.telefone %></div><% } %>
+                <% if (l.email) { %><div class="mini" title="<%= l.email %>"><span class="ic">✉</span><%= l.email %></div><% } %>
+                <% if (l.site) { %><div class="mini" title="<%= l.site %>"><span class="ic">🌐</span><%= l.site.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') %></div><% } %>
+                <% if (!l.nome && !l.whatsapp && !l.telefone && !l.email && !l.site) { %><div class="mini">sem contato</div><% } %>
+              </div>
               <div class="rodape-cartao">
                 <% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>" title="Nota da pesquisa: <%= l.nota %> de 100"><%= l.nota %></span><% } %>
-                <span class="mini"><%= l.whatsapp ? '💬 ' + l.whatsapp : l.telefone || l.email || 'sem contato' %></span>
+                <span class="mini dono-cartao" title="Responsável"><%= l.responsavel || 'na base' %></span>
               </div>
               <% if (l.cad) { %>
                 <div class="cadencia-cartao" title="Tentativas da cadência neste ciclo e a próxima data">
