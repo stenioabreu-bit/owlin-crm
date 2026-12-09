@@ -9,6 +9,7 @@ const { db, dirDados } = require('../db');
 const { requireNivel } = require('../auth');
 const { auditar } = require('../seguranca');
 const pdfBuilder = require('./pdf-builder');
+const fila = require('../fila');
 const { lerBiblioteca } = require('../pdf-builder/motor');
 const { problemasDoLead, problemasNaBiblioteca } = require('../pdf-builder/do-lead');
 const { validarSite, sugerirProdutos, ROTULOS_CHECKS } = require('../validador-site');
@@ -94,8 +95,12 @@ rotas.get('/comercial', (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
   const ver = req.query.ver === 'lista' || status ? 'lista' : 'funil';
+  // De quem: todos, só os meus ou só os da base (sem responsável)
+  const de = ['meus', 'base'].includes(req.query.de) ? req.query.de : 'todos';
   let sql = `SELECT l.*, u.nome AS responsavel FROM leads l LEFT JOIN usuarios u ON u.id = l.responsavel_id WHERE 1=1`;
   const params = [];
+  if (de === 'meus') { sql += ' AND l.responsavel_id = ?'; params.push(req.session.usuario.id); }
+  if (de === 'base') sql += ' AND l.responsavel_id IS NULL';
   if (q) {
     sql += ' AND (l.nome LIKE ? OR l.empresa LIKE ? OR l.email LIKE ? OR l.site LIKE ? OR l.telefone LIKE ? OR l.whatsapp LIKE ? OR l.cidade LIKE ? OR l.segmento LIKE ?)';
     const like = `%${q}%`;
@@ -106,7 +111,8 @@ rotas.get('/comercial', (req, res) => {
   if (ver === 'lista') sql += ' LIMIT 300';
   const leads = db.prepare(sql).all(...params).map((l) => ({ ...l, nota: notaDe(l) }));
   const porStatus = {};
-  for (const r of db.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all()) porStatus[r.status] = r.n;
+  const filtroDe = de === 'meus' ? ' WHERE responsavel_id = ?' : de === 'base' ? ' WHERE responsavel_id IS NULL' : '';
+  for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM leads${filtroDe} GROUP BY status`).all(...(de === 'meus' ? [req.session.usuario.id] : []))) porStatus[r.status] = r.n;
 
   // Funil: uma coluna por etapa, maiores notas primeiro
   const colunas = {};
@@ -117,7 +123,7 @@ rotas.get('/comercial', (req, res) => {
       colunas[st] = { total: da.length, leads: da.slice(0, POR_COLUNA) };
     }
   }
-  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, porStatus, ver, colunas, ETAPAS, largo: ver === 'funil' });
+  res.render('comercial', { titulo: 'Comercial', ativo: 'comercial', leads, q, status, de, porStatus, ver, colunas, ETAPAS, largo: ver === 'funil' });
 });
 
 // ---- Cadastro manual ----
@@ -237,14 +243,16 @@ function gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId
   if (pesquisa && iNota >= 0) dados = dados.sort((a, b) => (Number(a[iNota]) || 0) - (Number(b[iNota]) || 0));
 
   const existentes = chavesExistentes();
+  // Importado entra na base comum (sem responsável), marcado com quem importou e o lote (RN-01, RN-05)
   const ins = db.prepare(`
     INSERT INTO leads (nome, empresa, telefone, whatsapp, whatsapp_origem, email, site, instagram, facebook, linkedin, youtube, tiktok,
-      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, responsavel_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      google_business, rede_outra, origem, segmento, cidade, estado, observacoes, importado_por, lote_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   let importados = 0, duplicados = 0, vazios = 0;
   db.exec('BEGIN');
   try {
+    const loteId = db.prepare('INSERT INTO lotes_importacao (arquivo, usuario_id) VALUES (?, ?)').run(arquivoOrigem || null, usuarioId).lastInsertRowid;
     for (const linha of dados) {
       const lead = montarLead(linha, cab, plano);
       if (!temIdentificacao(lead)) { vazios++; continue; }
@@ -256,9 +264,11 @@ function gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId
         lead.email || null, lead.site || null,
         lead.instagram || null, lead.facebook || null, lead.linkedin || null, lead.youtube || null, lead.tiktok || null,
         lead.google_business || null, lead.rede_outra || null, lead.origem || origem, lead.segmento || null,
-        lead.cidade || null, lead.estado || null, lead.observacoes || null, usuarioId);
+        lead.cidade || null, lead.estado || null, lead.observacoes || null, usuarioId, loteId);
       importados++;
     }
+    if (importados) db.prepare('UPDATE lotes_importacao SET total = ? WHERE id = ?').run(importados, loteId);
+    else db.prepare('DELETE FROM lotes_importacao WHERE id = ?').run(loteId);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   return { importados, duplicados, vazios };
@@ -329,8 +339,8 @@ rotas.post('/comercial/importar/confirmar', requireNivel('equipe'), (req, res) =
   const arquivoOrigem = String(req.body.nome_original || '').slice(0, 120);
 
   const { importados, duplicados, vazios } = gravarLeads(linhas, plano, { pesquisa, origem, arquivoOrigem, usuarioId: req.session.usuario.id });
-  req.session.flash = `Importação concluída: ${importados} lead(s) importado(s), ${duplicados} já existiam e foram ignorados, ${vazios} linha(s) vazia(s).`;
-  res.redirect('/comercial');
+  req.session.flash = `Importação concluída: ${importados} lead(s) na base, ${duplicados} já existiam e foram ignorados, ${vazios} linha(s) vazia(s). Para trabalhar, peça uma carga em Minha fila.`;
+  res.redirect(importados ? '/comercial/fila' : '/comercial');
 });
 
 // ---- Ficha ----
@@ -352,7 +362,9 @@ rotas.get('/comercial/:id(\\d+)', (req, res, next) => {
     ? problemasNaBiblioteca(problemasDoLead(lead, validacao), lerBiblioteca()).map((x) => x.p.rotulo) : [];
   res.render('lead-ficha', {
     titulo: lead.empresa || lead.nome || 'Lead', ativo: 'comercial',
-    lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD, apresentacao, problemasPrevistos, bibliotecaPronta
+    lead, validacao, produtos, usuarios, ROTULOS_CHECKS, CAMPOS_LEAD, apresentacao, problemasPrevistos, bibliotecaPronta,
+    tentativas: fila.historico(lead.id), cad: fila.cadencia(lead), motivos: fila.motivosAtivos(), F: fila,
+    importadoPor: lead.importado_por ? (db.prepare('SELECT nome FROM usuarios WHERE id = ?').get(lead.importado_por) || {}).nome : null
   });
 });
 
@@ -505,6 +517,7 @@ rotas.post('/comercial/:id(\\d+)/contato', requireNivel('equipe'), (req, res, ne
       status = CASE WHEN status IN ('novo', 'validado') THEN 'em_contato' ELSE status END, motivo_perda = NULL,
       atualizado_em = datetime('now','localtime') WHERE id = ?`)
       .run(numero, numero, ORIGEM_EQUIPE, lead.id);
+    fila.anotarTentativa(lead.id, req.session.usuario.id, numero ? 'whatsapp' : 'ligacao', 'contato_realizado', 'Contato validado');
     req.session.flash = numero ? `Contato validado: o WhatsApp ${numero} existe. Lead em "Em contato".` : 'Contato validado. Lead em "Em contato".';
   } else if (req.body.acao === 'nao_existe' && numero) {
     const nota = `WhatsApp que não existe: ${numero} (conferido em ${hoje})`;
@@ -513,6 +526,7 @@ rotas.post('/comercial/:id(\\d+)/contato', requireNivel('equipe'), (req, res, ne
     db.prepare(`UPDATE leads SET observacoes = ?, status = 'perdido', motivo_perda = ?,
       whatsapp = CASE WHEN ? THEN NULL ELSE whatsapp END, whatsapp_origem = CASE WHEN ? THEN NULL ELSE whatsapp_origem END,
       atualizado_em = datetime('now','localtime') WHERE id = ?`).run(observacoes, MOTIVO_NUMERO_INEXISTENTE, tirarNumero ? 1 : 0, tirarNumero ? 1 : 0, lead.id);
+    fila.anotarTentativa(lead.id, req.session.usuario.id, 'whatsapp', 'impeditivo', `${MOTIVO_NUMERO_INEXISTENTE}: ${numero}`);
     req.session.flash = `Lead marcado como perdido: ${MOTIVO_NUMERO_INEXISTENTE} (${numero}). Se achar outro contato, reabra o lead.`;
   }
   res.redirect(`/comercial/${lead.id}`);

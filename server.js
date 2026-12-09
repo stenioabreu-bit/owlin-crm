@@ -91,6 +91,10 @@ app.locals.STATUS_LEAD = {
   proposta: 'Proposta', ganho: 'Ganho', perdido: 'Perdido'
 };
 
+Object.assign(app.locals, (({ CANAIS, RESULTADOS }) => ({ CANAIS_CONTATO: CANAIS, RESULTADOS_CONTATO: RESULTADOS }))(require('./src/fila')));
+// Regras automáticas da fila (lead parado volta para a base, reciclagem vencida volta como novo)
+require('./src/fila').iniciarRelogio();
+
 // Verificação de saúde usada pela hospedagem para saber se o CRM subiu (não expõe dados)
 app.get('/saude', (req, res) => {
   db.prepare('SELECT 1').get();
@@ -119,6 +123,7 @@ app.use(require('./src/rotas/reunioes'));
 app.use(require('./src/rotas/health'));
 app.use(require('./src/rotas/clientes'));
 app.use(require('./src/rotas/financeiro'));
+app.use(require('./src/rotas/fila'));
 app.use(require('./src/rotas/comercial'));
 app.use(require('./src/rotas/servicos'));
 app.use(require('./src/rotas/etiquetas'));

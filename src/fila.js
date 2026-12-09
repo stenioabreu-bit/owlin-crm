@@ -1,0 +1,295 @@
+// Fila do time de vendas: base comum, cargas, tentativas (tabulação), cadência,
+// desqualificação e reciclagem. Regras do quadro "Owlin: processos em sprints" (Miro),
+// documento "Regras de negócio: time de vendas" (RN-07 a RN-21).
+const { db } = require('./db');
+
+const CARGA = 50;                 // RN-07
+const MAX_ATIVOS = 150;           // RN-08 (3 cargas)
+const DIAS_SEM_TABULAR = 15;      // RN-11
+const TENTATIVAS_CICLO = 8;       // RN-20
+const MESES_RECICLAGEM = 6;       // RN-20
+const CADENCIA = [1, 2, 4, 7, 10, 14, 17, 21]; // RN-19: D1, D2, D4, D7, D10, D14, D17, D21
+const DIAS_SEM_DINHEIRO = 30;     // RN-14a: follow-up de quem quer negociar
+
+const ATIVOS = ['novo', 'validado', 'em_contato', 'proposta'];
+const EM_ATIVOS = `('${ATIVOS.join("','")}')`;
+
+const CANAIS = { ligacao: 'Ligação', whatsapp: 'WhatsApp', email: 'E-mail', redes: 'Redes sociais', presencial: 'Presencial' };
+// RN-18
+const RESULTADOS = {
+  sem_contato: 'Sem contato',
+  contato_realizado: 'Contato realizado',
+  pediu_retorno: 'Pediu retorno',
+  nao_agora: 'Não quer agora',
+  agendou: 'Agendou reunião',
+  impeditivo: 'Impeditivo (perda definitiva)'
+};
+const SEM_DINHEIRO = 'Sem dinheiro para pagar';
+
+const agora = () => db.prepare("SELECT datetime('now','localtime') AS t").get().t;
+
+// RN-11 e RN-20: o que o sistema faz sozinho. Roda ao abrir a fila, ao pedir carga e de hora em hora.
+function aplicarRegras() {
+  // Lead carregado sem nenhuma tabulação em 15 dias volta para a base
+  const voltaram = db.prepare(`
+    UPDATE leads SET responsavel_id = NULL, carga_id = NULL, carregado_em = NULL, proxima_tentativa_em = NULL
+    WHERE responsavel_id IS NOT NULL AND carregado_em IS NOT NULL AND status IN ('novo','validado')
+      AND carregado_em <= datetime('now','localtime','-${DIAS_SEM_TABULAR} days')
+      AND (ultima_tentativa_em IS NULL OR ultima_tentativa_em < carregado_em)
+  `).run().changes;
+  // Reciclagem vencida: volta para a base como novo, com a cadência zerada
+  const reciclados = db.prepare(`
+    UPDATE leads SET status = 'novo', motivo_perda = NULL, reciclar_em = NULL, responsavel_id = NULL,
+      carga_id = NULL, carregado_em = NULL, cadencia_inicio = NULL, proxima_tentativa_em = NULL,
+      atualizado_em = datetime('now','localtime')
+    WHERE status = 'perdido' AND reciclar_em IS NOT NULL AND reciclar_em <= date('now','localtime')
+  `).run().changes;
+  return { voltaram, reciclados };
+}
+
+const ativosDe = (uid) => db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE responsavel_id = ? AND status IN ${EM_ATIVOS}`).get(uid).n;
+
+// RN-09: a última carga e quanto dela já foi tabulado
+function ultimaCarga(uid) {
+  const c = db.prepare('SELECT * FROM cargas WHERE usuario_id = ? ORDER BY id DESC LIMIT 1').get(uid);
+  if (!c) return null;
+  const tabulados = db.prepare(`
+    SELECT COUNT(*) AS n FROM carga_leads cl
+    WHERE cl.carga_id = ? AND EXISTS (SELECT 1 FROM tentativas_contato t WHERE t.lead_id = cl.lead_id AND t.criado_em >= ?)
+  `).get(c.id, c.criado_em).n;
+  return { ...c, tabulados, pct: c.quantidade ? Math.round((tabulados / c.quantidade) * 100) : 100 };
+}
+
+// Filtro da carga: segmento, cidade, UF (vazio = aleatória). Monta o WHERE dos leads da base.
+function whereBase(filtro = {}) {
+  let sql = `responsavel_id IS NULL AND status IN ('novo','validado') AND cliente_id IS NULL`;
+  const p = [];
+  for (const campo of ['segmento', 'cidade', 'estado']) {
+    if (filtro[campo]) { sql += ` AND ${campo} = ? COLLATE NOCASE`; p.push(filtro[campo]); }
+  }
+  return { sql, p };
+}
+
+const naBase = (filtro) => { const w = whereBase(filtro); return db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${w.sql}`).get(...w.p).n; };
+
+// O que impede o vendedor de pedir carga agora (null = pode pedir)
+function bloqueioCarga(uid) {
+  const ativos = ativosDe(uid);
+  if (ativos >= MAX_ATIVOS) return `Você já tem ${ativos} leads ativos (máximo ${MAX_ATIVOS}). Trabalhe os que tem antes de pedir mais.`;
+  const ult = ultimaCarga(uid);
+  if (ult && ult.tabulados * 2 < ult.quantidade) {
+    const falta = Math.ceil(ult.quantidade / 2) - ult.tabulados;
+    return `A carga anterior tem ${ult.tabulados} de ${ult.quantidade} leads tabulados. Tabule mais ${falta} para liberar uma nova carga.`;
+  }
+  return null;
+}
+
+// RN-07 a RN-10
+function pedirCarga(uid, filtro = {}) {
+  aplicarRegras();
+  const bloqueio = bloqueioCarga(uid);
+  if (bloqueio) return { ok: false, erro: bloqueio };
+  const quantos = Math.min(CARGA, MAX_ATIVOS - ativosDe(uid));
+  const w = whereBase(filtro);
+  // Aleatória dentro do filtro (RN-07)
+  const ids = db.prepare(`SELECT id FROM leads WHERE ${w.sql} ORDER BY random() LIMIT ?`).all(...w.p, quantos).map((r) => r.id);
+  if (!ids.length) return { ok: false, erro: 'Não há leads na base com esse filtro.' };
+  const filtroTxt = ['segmento', 'cidade', 'estado'].filter((k) => filtro[k]).map((k) => `${k}: ${filtro[k]}`).join(', ') || 'aleatória';
+  db.exec('BEGIN');
+  try {
+    const cargaId = db.prepare('INSERT INTO cargas (usuario_id, filtro, quantidade) VALUES (?, ?, ?)').run(uid, filtroTxt, ids.length).lastInsertRowid;
+    const t = db.prepare('SELECT criado_em FROM cargas WHERE id = ?').get(cargaId).criado_em;
+    const ligar = db.prepare('INSERT INTO carga_leads (carga_id, lead_id) VALUES (?, ?)');
+    const atribuir = db.prepare(`UPDATE leads SET responsavel_id = ?, carga_id = ?, carregado_em = ?, proxima_tentativa_em = NULL,
+      atualizado_em = datetime('now','localtime') WHERE id = ? AND responsavel_id IS NULL`);
+    for (const id of ids) { ligar.run(cargaId, id); atribuir.run(uid, cargaId, t, id); }
+    db.exec('COMMIT');
+    return { ok: true, quantidade: ids.length, cargaId, filtro: filtroTxt };
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// Pegar um lead da base pela ficha (conta no limite de ativos e na regra dos 15 dias)
+function pegarLead(uid, leadId) {
+  if (ativosDe(uid) >= MAX_ATIVOS) return { ok: false, erro: `Você já tem ${MAX_ATIVOS} leads ativos.` };
+  const r = db.prepare(`UPDATE leads SET responsavel_id = ?, carregado_em = datetime('now','localtime'), atualizado_em = datetime('now','localtime')
+    WHERE id = ? AND responsavel_id IS NULL`).run(uid, leadId);
+  return r.changes ? { ok: true } : { ok: false, erro: 'Este lead já está na fila de alguém.' };
+}
+
+// Tentativas do ciclo atual (desde a 1ª tentativa depois da última reciclagem)
+function cadencia(lead) {
+  if (!lead.cadencia_inicio) return { feitas: 0, semContato: 0, proxima: lead.proxima_tentativa_em || null, maximo: TENTATIVAS_CICLO };
+  const r = db.prepare(`SELECT COUNT(*) AS feitas, SUM(resultado = 'sem_contato') AS sem FROM tentativas_contato WHERE lead_id = ? AND criado_em >= ?`)
+    .get(lead.id, lead.cadencia_inicio);
+  return { feitas: r.feitas, semContato: r.sem || 0, proxima: lead.proxima_tentativa_em || null, maximo: TENTATIVAS_CICLO };
+}
+
+const somarDias = (dataHora, dias) => db.prepare("SELECT date(?, ?) AS d").get(dataHora, `+${dias} days`).d;
+
+// Normaliza "2026-12-15T14:30" ou "2026-12-15" do formulário
+function dataHoraValida(v) {
+  const s = String(v || '').trim().replace('T', ' ');
+  return /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(s) ? s : null;
+}
+
+function reciclar(leadId, motivo) {
+  db.prepare(`UPDATE leads SET status = 'perdido', motivo_perda = ?, reciclar_em = date('now','localtime','+${MESES_RECICLAGEM} months'),
+    proxima_tentativa_em = NULL, atualizado_em = datetime('now','localtime') WHERE id = ?`).run(motivo, leadId);
+}
+
+// RN-17 a RN-20: registra a tentativa e aplica o resultado. Devolve a mensagem para o vendedor.
+function registrarTentativa(lead, uid, { canal, resultado, observacao, retorno }) {
+  if (!CANAIS[canal]) return { ok: false, erro: 'Escolha o canal do contato.' };
+  if (!RESULTADOS[resultado]) return { ok: false, erro: 'Escolha o resultado do contato.' };
+  const retornoEm = dataHoraValida(retorno);
+  if (resultado === 'pediu_retorno' && !retornoEm) return { ok: false, erro: 'Informe a data do retorno combinado.' };
+  const obs = String(observacao || '').trim().slice(0, 1000) || null;
+
+  const t = agora();
+  db.prepare('INSERT INTO tentativas_contato (lead_id, usuario_id, canal, resultado, observacao, retorno_em, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(lead.id, uid, canal, resultado, obs, retornoEm, t);
+  const inicio = lead.cadencia_inicio || t;
+  // Quem tabula um lead da base passa a ser o responsável por ele
+  db.prepare(`UPDATE leads SET ultima_tentativa_em = ?, cadencia_inicio = ?, responsavel_id = COALESCE(responsavel_id, ?),
+    status = CASE WHEN status = 'novo' THEN 'validado' ELSE status END, atualizado_em = ? WHERE id = ?`)
+    .run(t, inicio, uid, t, lead.id);
+  const c = cadencia({ ...lead, cadencia_inicio: inicio, proxima_tentativa_em: null });
+
+  const mover = (status) => db.prepare(`UPDATE leads SET status = ?, motivo_perda = NULL, reciclar_em = NULL WHERE id = ? AND status IN ('novo','validado','em_contato')`).run(status, lead.id);
+  const proxima = (d) => db.prepare('UPDATE leads SET proxima_tentativa_em = ? WHERE id = ?').run(d, lead.id);
+
+  if (resultado === 'sem_contato') {
+    if (c.semContato >= TENTATIVAS_CICLO) {
+      reciclar(lead.id, `Reciclagem: ${TENTATIVAS_CICLO} tentativas sem contato`);
+      return { ok: true, msg: `${TENTATIVAS_CICLO}ª tentativa sem contato: o lead foi para a reciclagem e volta para a base em ${MESES_RECICLAGEM} meses.` };
+    }
+    const prox = somarDias(inicio, CADENCIA[Math.min(c.feitas, CADENCIA.length - 1)] - 1);
+    proxima(prox);
+    return { ok: true, msg: `Tentativa ${c.feitas} registrada (sem contato). Próxima tentativa sugerida: ${prox.split('-').reverse().join('/')}.` };
+  }
+  if (resultado === 'contato_realizado') { mover('em_contato'); proxima(null); return { ok: true, msg: 'Contato registrado. Lead em "Em contato".' }; }
+  if (resultado === 'pediu_retorno') {
+    mover('em_contato'); proxima(retornoEm);
+    return { ok: true, msg: `Retorno combinado para ${retornoEm.slice(0, 10).split('-').reverse().join('/')}${retornoEm.length > 10 ? ' às ' + retornoEm.slice(11) : ''}. Ele aparece na sua fila nesse dia.` };
+  }
+  if (resultado === 'nao_agora') {
+    reciclar(lead.id, 'Reciclagem: não quer agora');
+    return { ok: true, msg: `Lead foi para a reciclagem: volta para a base em ${MESES_RECICLAGEM} meses.` };
+  }
+  if (resultado === 'agendou') {
+    db.prepare(`UPDATE leads SET status = 'proposta', motivo_perda = NULL, reciclar_em = NULL, proxima_tentativa_em = ?
+      WHERE id = ? AND status IN ${EM_ATIVOS}`).run(retornoEm, lead.id);
+    return { ok: true, msg: 'Reunião agendada. Lead em "Proposta": na reunião, show é venda.' };
+  }
+  // impeditivo: perda definitiva, não volta para a base (RN-15)
+  db.prepare(`UPDATE leads SET status = 'perdido', motivo_perda = ?, reciclar_em = NULL, proxima_tentativa_em = NULL WHERE id = ?`)
+    .run(('Perda definitiva' + (obs ? ': ' + obs : '')).slice(0, 200), lead.id);
+  return { ok: true, msg: 'Perda definitiva registrada. O lead não volta para a base.' };
+}
+
+// RN-13 a RN-14a
+const motivosAtivos = () => db.prepare('SELECT id, nome FROM motivos_desqualificacao WHERE ativo = 1 ORDER BY nome').all();
+
+function desqualificar(lead, uid, { motivos, outro, semDinheiro }) {
+  const validos = new Map(motivosAtivos().map((m) => [String(m.id), m.nome]));
+  const nomes = [].concat(motivos || []).map(String).filter((id) => validos.has(id)).map((id) => validos.get(id));
+  const outroTxt = String(outro || '').trim().slice(0, 120);
+  if (outroTxt) nomes.push(outroTxt);
+  if (!nomes.length && semDinheiro) {
+    // "Sem dinheiro para pagar" não desqualifica: o cliente quer negociar → follow-up
+    const t = agora();
+    const data = somarDias(t, DIAS_SEM_DINHEIRO);
+    db.prepare(`UPDATE leads SET status = CASE WHEN status IN ('novo','validado') THEN 'em_contato' ELSE status END,
+      responsavel_id = COALESCE(responsavel_id, ?), proxima_tentativa_em = ?,
+      observacoes = COALESCE(observacoes || char(10), '') || ?, atualizado_em = ? WHERE id = ?`)
+      .run(uid, data, `${SEM_DINHEIRO} agora, quer negociar (follow-up em ${data.split('-').reverse().join('/')})`, t, lead.id);
+    return { ok: true, msg: `"${SEM_DINHEIRO}" não desqualifica: o lead fica em follow-up para ${data.split('-').reverse().join('/')}.` };
+  }
+  if (!nomes.length) return { ok: false, erro: 'Marque ao menos um motivo para desqualificar.' };
+  const motivo = ('Desqualificado: ' + nomes.join(', ')).slice(0, 200);
+  db.prepare(`UPDATE leads SET status = 'perdido', motivo_perda = ?, reciclar_em = NULL, proxima_tentativa_em = NULL,
+    atualizado_em = datetime('now','localtime') WHERE id = ?`).run(motivo, lead.id);
+  return { ok: true, msg: `Lead desqualificado (${nomes.join(', ')}) e arquivado.` };
+}
+
+// A fila do vendedor, na ordem de trabalho: atrasados e de hoje, depois os nunca tentados
+// (maior nota primeiro), depois os agendados para frente.
+function filaDe(uid) {
+  const hoje = db.prepare("SELECT date('now','localtime') AS d").get().d;
+  const leads = db.prepare(`SELECT * FROM leads WHERE responsavel_id = ? AND status IN ${EM_ATIVOS}`).all(uid);
+  const nota = (l) => { const m = /^Nota: (\d+)/m.exec(l.observacoes || ''); return m ? Number(m[1]) : null; };
+  const grupos = { hoje: [], novos: [], depois: [] };
+  for (const l of leads) {
+    const item = { ...l, nota: nota(l), cad: cadencia(l) };
+    const prox = l.proxima_tentativa_em ? l.proxima_tentativa_em.slice(0, 10) : null;
+    item.atrasado = !!prox && prox < hoje;
+    if (prox && prox <= hoje) grupos.hoje.push(item);
+    else if (!l.ultima_tentativa_em || l.ultima_tentativa_em < (l.carregado_em || '')) grupos.novos.push(item);
+    else grupos.depois.push(item);
+  }
+  grupos.hoje.sort((a, b) => a.proxima_tentativa_em.localeCompare(b.proxima_tentativa_em));
+  grupos.novos.sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1) || a.id - b.id);
+  grupos.depois.sort((a, b) => String(a.proxima_tentativa_em || '9').localeCompare(String(b.proxima_tentativa_em || '9')));
+  return { hoje, grupos, total: leads.length };
+}
+
+// RN-33: visão do gestor
+function resumoEquipe() {
+  const usuarios = db.prepare("SELECT id, nome FROM usuarios WHERE ativo = 1 AND nivel != 'leitura' ORDER BY nome").all();
+  return usuarios.map((u) => {
+    const ult = ultimaCarga(u.id);
+    const r = db.prepare(`SELECT COUNT(*) AS ativos,
+      SUM(proxima_tentativa_em IS NOT NULL AND date(proxima_tentativa_em) <= date('now','localtime')) AS paraHoje
+      FROM leads WHERE responsavel_id = ? AND status IN ${EM_ATIVOS}`).get(u.id);
+    const tent = db.prepare(`SELECT COUNT(*) AS n FROM tentativas_contato WHERE usuario_id = ? AND date(criado_em) = date('now','localtime')`).get(u.id).n;
+    return { ...u, ativos: r.ativos, paraHoje: r.paraHoje || 0, tentativasHoje: tent, ultimaCarga: ult };
+  });
+}
+
+// RN-06: cada lote com tratados, não tratados e perdidos
+function resumoLotes(limite = 10) {
+  return db.prepare(`
+    SELECT lt.*, u.nome AS quem,
+      (SELECT COUNT(*) FROM leads l WHERE l.lote_id = lt.id) AS leads,
+      (SELECT COUNT(*) FROM leads l WHERE l.lote_id = lt.id AND l.status = 'perdido') AS perdidos,
+      (SELECT COUNT(*) FROM leads l WHERE l.lote_id = lt.id AND l.status != 'perdido'
+         AND (l.ultima_tentativa_em IS NOT NULL OR l.status IN ('em_contato','proposta','ganho'))) AS tratados
+    FROM lotes_importacao lt LEFT JOIN usuarios u ON u.id = lt.usuario_id
+    ORDER BY lt.id DESC LIMIT ?
+  `).all(limite).map((l) => ({ ...l, naoTratados: l.leads - l.perdidos - l.tratados }));
+}
+
+function opcoesFiltro() {
+  const w = whereBase();
+  const distintos = (campo) => db.prepare(`SELECT ${campo} AS v, COUNT(*) AS n FROM leads WHERE ${w.sql} AND ${campo} IS NOT NULL AND ${campo} != ''
+    GROUP BY ${campo} COLLATE NOCASE ORDER BY n DESC, v LIMIT 60`).all();
+  return { segmento: distintos('segmento'), cidade: distintos('cidade'), estado: distintos('estado') };
+}
+
+function historico(leadId) {
+  return db.prepare(`SELECT t.*, u.nome AS quem FROM tentativas_contato t LEFT JOIN usuarios u ON u.id = t.usuario_id
+    WHERE t.lead_id = ? ORDER BY t.id DESC LIMIT 50`).all(leadId);
+}
+
+// Contato validado/recusado pelo WhatsApp também é uma tentativa (conta para liberar a próxima carga)
+function anotarTentativa(leadId, uid, canal, resultado, observacao) {
+  const t = agora();
+  db.prepare('INSERT INTO tentativas_contato (lead_id, usuario_id, canal, resultado, observacao, criado_em) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(leadId, uid, canal, resultado, observacao || null, t);
+  db.prepare('UPDATE leads SET ultima_tentativa_em = ?, cadencia_inicio = COALESCE(cadencia_inicio, ?), responsavel_id = COALESCE(responsavel_id, ?) WHERE id = ?')
+    .run(t, t, uid, leadId);
+}
+
+let relogio = null;
+function iniciarRelogio() {
+  if (relogio) return;
+  aplicarRegras();
+  relogio = setInterval(() => { try { aplicarRegras(); } catch (e) { console.error('Regras da fila:', e); } }, 3600 * 1000);
+  relogio.unref();
+}
+
+module.exports = {
+  CARGA, MAX_ATIVOS, DIAS_SEM_TABULAR, TENTATIVAS_CICLO, MESES_RECICLAGEM, CADENCIA, CANAIS, RESULTADOS, SEM_DINHEIRO,
+  aplicarRegras, ativosDe, ultimaCarga, bloqueioCarga, pedirCarga, pegarLead, naBase, cadencia, registrarTentativa,
+  motivosAtivos, desqualificar, filaDe, resumoEquipe, resumoLotes, opcoesFiltro, historico, anotarTentativa, iniciarRelogio
+};

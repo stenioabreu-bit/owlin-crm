@@ -1,0 +1,144 @@
+<%- include('partials/topo') %>
+<%
+  const podeEditar = usuario.nivel !== 'leitura';
+  const dm = (d) => d ? String(d).slice(0, 10).split('-').reverse().slice(0, 2).join('/') + (String(d).length > 10 ? ' ' + String(d).slice(11, 16) : '') : '';
+  const contato = (l) => l.whatsapp ? '💬 ' + l.whatsapp : l.telefone || l.email || 'sem contato';
+%>
+<header class="cabecalho">
+  <div>
+    <h1>Minha fila</h1>
+    <p class="sub">Peça uma carga da base, tabule cada contato e siga a cadência. O sistema avisa quem ligar hoje.</p>
+  </div>
+  <div class="acoes">
+    <a class="botao" href="/comercial?de=meus">Meus leads no funil</a>
+  </div>
+</header>
+
+<div class="grade-resumo">
+  <div class="cartao-resumo"><div class="numero"><%= minha.grupos.hoje.length %></div><div class="rotulo">Para hoje</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= minha.grupos.novos.length %></div><div class="rotulo">Sem tentativa</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= ativos %><span class="mini"> / <%= F.MAX_ATIVOS %></span></div><div class="rotulo">Leads ativos</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= ultima ? ultima.pct + '%' : '—' %></div><div class="rotulo">Carga atual tabulada</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= disponiveis %></div><div class="rotulo">Na base</div></div>
+</div>
+
+<% if (podeEditar) { %>
+<section class="cartao" id="carga">
+  <h2>Pedir carga</h2>
+  <% if (bloqueio) { %>
+    <p class="atencao-fila"><%= bloqueio %></p>
+  <% } else if (!disponiveis) { %>
+    <p class="vazio">A base está vazia. Importe uma planilha de leads no <a href="/comercial#importar">Funil</a>.</p>
+  <% } %>
+  <form method="post" action="/comercial/fila/carga" class="filtros">
+    <% for (const [campo, rotulo] of [['segmento', 'Segmento'], ['cidade', 'Cidade'], ['estado', 'UF']]) { %>
+      <select name="<%= campo %>" aria-label="<%= rotulo %>">
+        <option value=""><%= rotulo %>: qualquer</option>
+        <% for (const o of opcoes[campo]) { %><option value="<%= o.v %>"><%= o.v %> (<%= o.n %>)</option><% } %>
+      </select>
+    <% } %>
+    <button type="submit" class="botao primario" <%= bloqueio || !disponiveis ? 'disabled' : '' %>>Pedir carga de até <%= Math.max(0, Math.min(F.CARGA, F.MAX_ATIVOS - ativos)) %> leads</button>
+  </form>
+  <p class="mini">Sem filtro, a carga é aleatória. Regras: <%= F.CARGA %> leads por carga, no máximo <%= F.MAX_ATIVOS %> ativos; uma nova carga só sai com metade da anterior tabulada; lead sem nenhuma tabulação em <%= F.DIAS_SEM_TABULAR %> dias volta para a base.<% if (ultima) { %> Última carga: <%= dm(ultima.criado_em) %> · <%= ultima.filtro %> · <%= ultima.tabulados %> de <%= ultima.quantidade %> tabulados.<% } %></p>
+</section>
+<% } %>
+
+<%
+  const blocos = [
+    ['hoje', 'Para hoje', 'Retornos combinados e tentativas da cadência que vencem hoje (ou já passaram).'],
+    ['novos', 'Ainda sem tentativa', 'Maiores notas primeiro. Qualifique antes de ligar: se não serve, desqualifique na ficha.'],
+    ['depois', 'Próximos dias', 'Já tabulados, com a próxima tentativa mais para frente.']
+  ];
+%>
+<% for (const [chave, titulo, dica] of blocos) { const lista = minha.grupos[chave]; %>
+<section class="cartao">
+  <h2><%= titulo %> <span class="contagem-fila"><%= lista.length %></span></h2>
+  <p class="mini"><%= dica %></p>
+  <% if (!lista.length) { %>
+    <p class="vazio"><%= chave === 'hoje' ? 'Nada vencendo hoje.' : chave === 'novos' ? (minha.total ? 'Todos os seus leads já tiveram tentativa.' : 'Sua fila está vazia: peça uma carga.') : 'Nada agendado para frente.' %></p>
+  <% } else { %>
+  <div class="tabela-rolavel">
+  <table>
+    <thead><tr><th>Nota</th><th>Lead</th><th>Contato</th><th>Etapa</th><th>Tentativas</th><th>Próxima</th></tr></thead>
+    <tbody>
+    <% for (const l of lista.slice(0, 200)) { %>
+      <tr>
+        <td><% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>"><%= l.nota %></span><% } %></td>
+        <td><a href="/comercial/<%= l.id %>#tentativas"><strong><%= l.empresa || l.nome || '(sem nome)' %></strong></a>
+          <div class="mini"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') %></div></td>
+        <td class="mini"><%= contato(l) %></td>
+        <td><span class="badge lead-<%= l.status %>"><%= STATUS_LEAD[l.status] %></span></td>
+        <td class="mini"><%= l.cad.feitas %> de <%= l.cad.maximo %></td>
+        <td class="mini <%= l.atrasado ? 'atrasado' : '' %>"><%= l.proxima_tentativa_em ? dm(l.proxima_tentativa_em) + (l.atrasado ? ' (atrasada)' : '') : '—' %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+<% } %>
+
+<% if (equipe) { %>
+<section class="cartao">
+  <h2>Equipe (visão do gestor)</h2>
+  <div class="tabela-rolavel">
+  <table>
+    <thead><tr><th>Vendedor</th><th>Ativos</th><th>Para hoje</th><th>Tentativas hoje</th><th>Última carga</th></tr></thead>
+    <tbody>
+    <% for (const u of equipe) { %>
+      <tr>
+        <td><strong><%= u.nome %></strong></td>
+        <td><%= u.ativos %></td>
+        <td><%= u.paraHoje %></td>
+        <td><%= u.tentativasHoje %></td>
+        <td class="mini"><%= u.ultimaCarga ? `${dm(u.ultimaCarga.criado_em)} · ${u.ultimaCarga.tabulados}/${u.ultimaCarga.quantidade} tabulados (${u.ultimaCarga.pct}%)` : '—' %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <p class="mini">Na base: <%= disponiveis %> leads disponíveis · em reciclagem: <%= reciclagem %> (voltam sozinhos para a base na data).</p>
+</section>
+
+<section class="cartao">
+  <h2>Lotes importados</h2>
+  <% if (!lotes.length) { %>
+    <p class="vazio">Nenhuma importação ainda.</p>
+  <% } else { %>
+  <div class="tabela-rolavel">
+  <table>
+    <thead><tr><th>Lote</th><th>Quem importou</th><th>Leads</th><th>Tratados</th><th>Não tratados</th><th>Perdidos</th></tr></thead>
+    <tbody>
+    <% for (const lt of lotes) { %>
+      <tr>
+        <td><strong>#<%= lt.id %></strong> <span class="mini"><%= dm(lt.criado_em) %> · <%= lt.arquivo || 'sem nome' %></span></td>
+        <td class="mini"><%= lt.quem || '—' %></td>
+        <td><%= lt.leads %></td><td><%= lt.tratados %></td><td><%= lt.naoTratados %></td><td><%= lt.perdidos %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+
+<section class="cartao" id="motivos">
+  <h2>Motivos de desqualificação</h2>
+  <p class="mini">Aparecem como caixas de seleção na ficha do lead. "<%= F.SEM_DINHEIRO %>" não está aqui de propósito: não desqualifica, vira follow-up.</p>
+  <div class="motivos-lista">
+    <% for (const m of motivos) { %>
+      <form method="post" action="/comercial/fila/motivos/<%= m.id %>" class="inline">
+        <input type="hidden" name="ativo" value="<%= m.ativo ? '0' : '1' %>">
+        <span class="<%= m.ativo ? '' : 'riscado' %>"><%= m.nome %></span>
+        <button type="submit" class="botao mini-botao"><%= m.ativo ? 'Tirar' : 'Voltar' %></button>
+      </form>
+    <% } %>
+  </div>
+  <form method="post" action="/comercial/fila/motivos" class="filtros">
+    <input type="text" name="nome" maxlength="60" placeholder="Novo motivo (ex.: Já tem agência)" required>
+    <button type="submit" class="botao">Adicionar</button>
+  </form>
+</section>
+<% } %>
+<%- include('partials/rodape') %>

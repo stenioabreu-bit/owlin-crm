@@ -9,11 +9,18 @@
       <span class="badge lead-<%= lead.status %>"><%= STATUS_LEAD[lead.status] %></span>
       <% if (lead.origem) { %> · origem: <%= lead.origem %><% } %>
       <% if (lead.segmento) { %> · <%= lead.segmento %><% } %>
-      <% if (lead.responsavel) { %> · responsável: <%= lead.responsavel %><% } %>
+      · <%= lead.responsavel ? 'na fila de ' + lead.responsavel : 'na base (sem responsável)' %>
+      <% if (importadoPor) { %> · importado por <%= importadoPor %><% } %>
     </div>
   </div>
   <div class="acoes">
     <a class="botao" href="/comercial">Voltar</a>
+    <% if (podeEditar && !lead.responsavel_id && ['novo', 'validado'].includes(lead.status)) { %>
+      <form method="post" action="/comercial/<%= lead.id %>/pegar"><button type="submit" class="botao primario">Pegar para minha fila</button></form>
+    <% } %>
+    <% if (usuario.nivel === 'admin' && lead.responsavel_id && lead.responsavel_id !== usuario.id) { %>
+      <form method="post" action="/comercial/<%= lead.id %>/devolver" onsubmit="return confirm('Devolver este lead para a base?')"><button type="submit" class="botao">Devolver para a base</button></form>
+    <% } %>
     <% if (usuario.nivel === 'admin') { %>
       <form method="post" action="/comercial/<%= lead.id %>/excluir" onsubmit="return confirm('Excluir este lead? Não pode ser desfeito.')">
         <button type="submit" class="botao perigo">🗑 Excluir lead</button>
@@ -77,13 +84,13 @@
     <% if (lead.status === 'novo') { %>
       <%- botaoEtapa('validado', '👍 É um bom lead: validar', 'primario') %>
       <form method="post" action="/comercial/<%= lead.id %>/validar"><button type="submit" class="botao">Checar o site agora</button></form>
-      <%- botaoEtapa('perdido', 'Descartar', 'perigo') %>
+      <a class="botao perigo" href="#desqualificar">Desqualificar</a>
     <% } else if (lead.status === 'validado') { %>
       <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener" title="<%= zapNumero %> · <%= zapOrigem %>">💬 Chamar no WhatsApp<% if (!zapConfirmado) { %> <span class="mini">(não confirmado)</span><% } %></a><% } %>
       <% if (ligar) { %><a class="botao" href="<%= ligar %>">📞 Ligar (<%= tipoTel === '0800' ? '0800' : 'fixo' %>)</a><% } %>
       <%- botaoContato('existe', '✅ Contato validado', 'primario') %>
       <% if (whats) { %><%- botaoContato('nao_existe', '❌ Número não existe', '', 'Marcar este lead como perdido (Número inexistente)?') %><% } %>
-      <%- botaoEtapa('perdido', 'Descartar', 'perigo') %>
+      <a class="botao perigo" href="#desqualificar">Desqualificar</a>
     <% } else if (lead.status === 'em_contato') { %>
       <%- botaoApresentacao %>
       <% if (whats) { %><a class="botao" href="<%= whats %>" target="_blank" rel="noopener" title="<%= zapNumero %> · <%= zapOrigem %>">💬 WhatsApp<% if (!zapConfirmado) { %> <span class="mini">(não confirmado)</span><% } %></a><% } %>
@@ -98,6 +105,75 @@
       <%- botaoEtapa('em_contato', 'Reabrir: voltar a conversar', 'primario') %>
     <% } %>
   </div>
+  <% } %>
+</section>
+
+<%
+  const dm = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') + (String(d).length > 10 ? ' ' + String(d).slice(11, 16) : '') : '';
+  const ativoNoFunil = ['novo', 'validado', 'em_contato', 'proposta'].includes(lead.status);
+%>
+<section class="cartao" id="tentativas">
+  <h2>Contato e cadência</h2>
+  <p class="mini">
+    Tentativa <strong><%= cad.feitas %></strong> de <%= cad.maximo %> neste ciclo<%= cad.semContato ? ` (${cad.semContato} sem contato)` : '' %>.
+    <% if (cad.proxima) { %>Próxima: <strong><%= dm(cad.proxima) %></strong>.<% } %>
+    <% if (lead.reciclar_em) { %>Em reciclagem: volta para a base em <strong><%= dm(lead.reciclar_em) %></strong>.<% } %>
+    Cadência sugerida: D<%= F.CADENCIA.join(', D') %>. Depois de <%= F.TENTATIVAS_CICLO %> tentativas sem contato, ou "não quer agora", o lead volta para a base em <%= F.MESES_RECICLAGEM %> meses.
+  </p>
+  <% if (podeEditar && ativoNoFunil) { %>
+  <form method="post" action="/comercial/<%= lead.id %>/tentativa" class="formulario tabular">
+    <div class="grade-form">
+      <label>Canal
+        <select name="canal" required>
+          <% for (const [k, v] of Object.entries(CANAIS_CONTATO)) { %><option value="<%= k %>" <%= k === (lead.whatsapp ? 'whatsapp' : 'ligacao') ? 'selected' : '' %>><%= v %></option><% } %>
+        </select>
+      </label>
+      <label>Resultado
+        <select name="resultado" required>
+          <option value="">Escolha…</option>
+          <% for (const [k, v] of Object.entries(RESULTADOS_CONTATO)) { %><option value="<%= k %>"><%= v %></option><% } %>
+        </select>
+      </label>
+      <label>Retorno / reunião em <span class="mini">(se pediu retorno ou agendou)</span><input type="datetime-local" name="retorno"></label>
+      <label class="col-4">Observação<input type="text" name="observacao" maxlength="1000" placeholder="O que foi dito, com quem falou, motivo do impeditivo…"></label>
+    </div>
+    <button type="submit" class="botao primario">Registrar tentativa</button>
+  </form>
+  <% } %>
+  <% if (tentativas.length) { %>
+    <div class="tabela-rolavel">
+    <table>
+      <thead><tr><th>Quando</th><th>Canal</th><th>Resultado</th><th>Observação</th><th>Quem</th></tr></thead>
+      <tbody>
+      <% for (const t of tentativas) { %>
+        <tr>
+          <td class="mini"><%= dm(t.criado_em) %></td>
+          <td class="mini"><%= CANAIS_CONTATO[t.canal] || t.canal %></td>
+          <td><span class="badge resultado-<%= t.resultado %>"><%= RESULTADOS_CONTATO[t.resultado] || t.resultado %></span><% if (t.retorno_em) { %><div class="mini">para <%= dm(t.retorno_em) %></div><% } %></td>
+          <td class="mini"><%= t.observacao || '' %></td>
+          <td class="mini"><%= t.quem || '—' %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    </div>
+  <% } else { %>
+    <p class="vazio">Nenhuma tentativa registrada.</p>
+  <% } %>
+
+  <% if (podeEditar && ativoNoFunil) { %>
+  <details class="desqualificar" id="desqualificar" <%= lead.status === 'novo' ? '' : '' %>>
+    <summary>Desqualificar este lead</summary>
+    <form method="post" action="/comercial/<%= lead.id %>/desqualificar" class="formulario">
+      <p class="mini">Marque ao menos um motivo. O lead vai para Perdido e fica arquivado (não volta para a base).</p>
+      <div class="motivos-lista">
+        <% for (const m of motivos) { %><label class="marcar"><input type="checkbox" name="motivos" value="<%= m.id %>"> <%= m.nome %></label><% } %>
+        <label class="marcar"><input type="checkbox" name="sem_dinheiro" value="1"> <%= F.SEM_DINHEIRO %> <span class="mini">(não desqualifica: vira follow-up)</span></label>
+      </div>
+      <label>Outro motivo<input type="text" name="outro" maxlength="120"></label>
+      <button type="submit" class="botao perigo">Desqualificar</button>
+    </form>
+  </details>
   <% } %>
 </section>
 

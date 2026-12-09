@@ -407,3 +407,21 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .lista-problemas li { margin-bottom: 3px; }
 .acoes form { margin: 0; }
 .motivo-perda { color: var(--perigo); margin-top: 3px; }
+
+/* ---- Minha fila e tentativas ---- */
+.atencao-fila { background: var(--f-aviso); color: var(--aviso); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+.contagem-fila { font-size: 13px; font-weight: 600; color: var(--texto-suave); background: var(--cartao-2); border-radius: 99px; padding: 2px 10px; vertical-align: middle; }
+td.atrasado { color: var(--perigo); font-weight: 600; }
+.riscado { text-decoration: line-through; color: var(--texto-suave); }
+.motivos-lista { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0 12px; }
+.motivos-lista form.inline { display: flex; align-items: center; gap: 8px; background: var(--cartao-2); border-radius: 10px; padding: 4px 6px 4px 12px; }
+label.marcar { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
+label.marcar input { width: auto; margin: 0; }
+details.desqualificar { margin-top: 16px; border-top: 1px solid var(--borda); padding-top: 12px; }
+details.desqualificar summary { cursor: pointer; color: var(--perigo); font-weight: 600; }
+.badge.resultado-contato_realizado, .badge.resultado-agendou { background: var(--f-ok); color: var(--ok); }
+.badge.resultado-sem_contato { background: var(--f-neutro); color: var(--texto-suave); }
+.badge.resultado-pediu_retorno { background: var(--f-azul); color: var(--azul); }
+.badge.resultado-nao_agora { background: var(--f-aviso); color: var(--aviso); }
+.badge.resultado-impeditivo { background: var(--f-perigo); color: var(--perigo); }
+form.tabular { margin-bottom: 14px; }

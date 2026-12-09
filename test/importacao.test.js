@@ -40,7 +40,7 @@ for (const [ext, gerar] of [
     amb.db.prepare('DELETE FROM leads').run();
     const n = await amb.logado('equipe@teste.local');
     const r = await importar(n, `leads.${ext}`, gerar());
-    assert.strictEqual(r.local, '/comercial');
+    assert.strictEqual(r.local, '/comercial/fila', 'importou: vai para a fila pedir carga');
     const leads = amb.db.prepare('SELECT nome, empresa, email, telefone FROM leads ORDER BY nome').all().map((l) => ({ ...l }));
     assert.deepStrictEqual(leads, [
       { nome: 'Lead Dois', empresa: 'Empresa Dois', email: 'dois@exemplo.invalid', telefone: '(11) 90000-1002' },
@@ -93,8 +93,13 @@ test('planilha da Pesquisa de Leads é reconhecida e importada sem mapear coluna
   const nome = tela.texto.match(/name="nome_original" value="([^"]+)"/)[1];
 
   const r = await n.post('/comercial/importar/confirmar', { arquivo, nome_original: nome });
-  assert.strictEqual(r.local, '/comercial');
+  assert.strictEqual(r.local, '/comercial/fila');
   const leads = amb.db.prepare('SELECT * FROM leads ORDER BY id').all();
+  // Entra na base comum, marcado com quem importou e o lote (RN-01, RN-05)
+  assert.ok(leads.every((l) => l.responsavel_id === null && l.importado_por === amb.ids.equipe && l.lote_id), 'na base, com lote');
+  const lote = amb.db.prepare('SELECT * FROM lotes_importacao WHERE id = ?').get(leads[0].lote_id);
+  assert.strictEqual(lote.total, 2);
+  assert.strictEqual(lote.arquivo, 'PESQUISA (Fábrica).xlsx');
   assert.deepStrictEqual(leads.map((l) => l.empresa), ['Fábrica Fictícia B', 'Fábrica Fictícia A'], 'maior nota entra por último (fica no topo)');
   const a = leads[1];
   assert.strictEqual(a.site, 'fabrica-a.invalid');

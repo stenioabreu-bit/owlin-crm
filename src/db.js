@@ -362,6 +362,72 @@ db.exec(`
     origem = 'Pesquisa de leads'
   WHERE origem LIKE 'Pesquisa de leads (%)'
 `);
+// ---- Fila do time de vendas (regras RN-01 a RN-21 do quadro "Owlin: processos em sprints") ----
+// Lote = uma importação; carga = os leads que um vendedor pegou da base de uma vez;
+// tentativa = cada contato tabulado (canal + resultado).
+db.exec(`
+CREATE TABLE IF NOT EXISTS lotes_importacao (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  arquivo TEXT,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  total INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS cargas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+  filtro TEXT,
+  quantidade INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS carga_leads (
+  carga_id INTEGER NOT NULL REFERENCES cargas(id) ON DELETE CASCADE,
+  lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  PRIMARY KEY (carga_id, lead_id)
+);
+CREATE TABLE IF NOT EXISTS tentativas_contato (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  canal TEXT NOT NULL,
+  resultado TEXT NOT NULL,
+  observacao TEXT,
+  retorno_em TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS motivos_desqualificacao (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL UNIQUE,
+  ativo INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_tentativas_lead ON tentativas_contato(lead_id);
+CREATE INDEX IF NOT EXISTS idx_carga_leads_lead ON carga_leads(lead_id);
+`);
+if (db.prepare('SELECT COUNT(*) AS n FROM motivos_desqualificacao').get().n === 0) {
+  const ins = db.prepare('INSERT INTO motivos_desqualificacao (nome) VALUES (?)');
+  for (const m of ['Ticket baixo', 'Fora do perfil']) ins.run(m);
+}
+{
+  const jaTinhaFila = db.prepare('PRAGMA table_info(leads)').all().some((c) => c.name === 'importado_por');
+  garantirColuna('leads', 'importado_por', 'INTEGER REFERENCES usuarios(id)');
+  garantirColuna('leads', 'lote_id', 'INTEGER REFERENCES lotes_importacao(id) ON DELETE SET NULL');
+  garantirColuna('leads', 'carga_id', 'INTEGER REFERENCES cargas(id) ON DELETE SET NULL');
+  garantirColuna('leads', 'carregado_em', 'TEXT');          // quando entrou na fila do vendedor por carga
+  garantirColuna('leads', 'ultima_tentativa_em', 'TEXT');
+  garantirColuna('leads', 'cadencia_inicio', 'TEXT');       // 1ª tentativa do ciclo atual (D1)
+  garantirColuna('leads', 'proxima_tentativa_em', 'TEXT');  // sugestão da cadência ou retorno combinado
+  garantirColuna('leads', 'reciclar_em', 'TEXT');           // volta para a base nessa data
+  if (!jaTinhaFila) {
+    // Uma vez só, ao ligar a fila: lead novo e não trabalhado vai para a base comum (fica anotado quem
+    // importou); os demais continuam com o responsável. Os que já conversaram contam como tabulados.
+    db.exec(`
+      UPDATE leads SET importado_por = responsavel_id;
+      UPDATE leads SET responsavel_id = NULL WHERE status = 'novo';
+      UPDATE leads SET ultima_tentativa_em = COALESCE(atualizado_em, criado_em) WHERE status IN ('em_contato','proposta','ganho');
+    `);
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_leads_responsavel ON leads(responsavel_id)');
+}
 // Verificação em duas etapas (TOTP)
 garantirColuna('usuarios', 'totp_segredo', 'TEXT');
 garantirColuna('usuarios', 'totp_ativo', 'INTEGER NOT NULL DEFAULT 0');
