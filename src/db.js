@@ -476,6 +476,21 @@ if (db.prepare('SELECT COUNT(*) AS n FROM motivos_desqualificacao').get().n === 
   garantirColuna('tentativas_contato', 'ordem_ciclo', 'INTEGER'); // 1ª a 8ª tentativa do ciclo
   db.prepare('INSERT OR IGNORE INTO metas_vendas (usuario_id) VALUES (0)').run();
 }
+// Custos mensais da empresa (só administrador vê). Anual entra no mês como valor/12.
+db.exec(`
+CREATE TABLE IF NOT EXISTS custos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  descricao TEXT NOT NULL,
+  categoria TEXT NOT NULL DEFAULT 'outros',
+  valor REAL NOT NULL,
+  periodicidade TEXT NOT NULL DEFAULT 'mensal' CHECK (periodicidade IN ('mensal','anual')),
+  dia_vencimento INTEGER,
+  observacoes TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  atualizado_em TEXT
+);
+`);
 // Verificação em duas etapas (TOTP)
 garantirColuna('usuarios', 'totp_segredo', 'TEXT');
 garantirColuna('usuarios', 'totp_ativo', 'INTEGER NOT NULL DEFAULT 0');

@@ -1,0 +1,92 @@
+<%- include('partials/topo') %>
+<%
+  const resultado = receita - total;
+  const f = editar || {};
+%>
+<header class="cabecalho">
+  <div>
+    <h1>Custos mensais</h1>
+    <p class="sub">Quanto a Owlin gasta por mês para funcionar. Só administradores veem esta tela.</p>
+  </div>
+  <div class="acoes"><a class="botao primario" href="#novo">+ Novo custo</a></div>
+</header>
+
+<div class="grade-resumo">
+  <div class="cartao-resumo"><div class="numero"><%= fmtMoeda(total) %></div><div class="rotulo">Custo por mês</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= fmtMoeda(receita) %></div><div class="rotulo">Receita recorrente (contratos ativos)</div></div>
+  <div class="cartao-resumo"><div class="numero" style="color: var(<%= resultado >= 0 ? '--ok' : '--perigo' %>)"><%= fmtMoeda(resultado) %></div><div class="rotulo">Sobra no mês</div></div>
+  <div class="cartao-resumo"><div class="numero"><%= receita ? Math.round((total / receita) * 100) + '%' : '—' %></div><div class="rotulo">Custos sobre a receita</div></div>
+</div>
+
+<section class="cartao">
+  <h2>Custos cadastrados <span class="contagem-fila"><%= custos.filter((c) => c.ativo).length %> ativos</span></h2>
+  <% if (!custos.length) { %>
+    <p class="vazio">Nenhum custo cadastrado. Comece pelos fixos: hospedagem, ferramentas, contador, pró-labore.</p>
+  <% } else { %>
+  <div class="tabela-rolavel">
+  <table>
+    <thead><tr><th>Custo</th><th>Categoria</th><th>Valor</th><th>No mês</th><th>Vence</th><th></th></tr></thead>
+    <tbody>
+    <% for (const c of custos) { %>
+      <tr class="<%= c.ativo ? '' : 'custo-pausado' %>">
+        <td><strong><%= c.descricao %></strong><% if (c.observacoes) { %><div class="mini"><%= c.observacoes %></div><% } %><% if (!c.ativo) { %><div class="mini">pausado (não conta no total)</div><% } %></td>
+        <td class="mini"><%= CATEGORIAS[c.categoria] || c.categoria %></td>
+        <td class="mini"><%= fmtMoeda(c.valor) %><%= c.periodicidade === 'anual' ? ' / ano' : '' %></td>
+        <td><%= fmtMoeda(c.mensal) %></td>
+        <td class="mini"><%= c.dia_vencimento ? 'dia ' + c.dia_vencimento : '—' %></td>
+        <td>
+          <div class="acoes">
+            <a class="botao mini-botao" href="/custos?editar=<%= c.id %>#novo">Editar</a>
+            <form method="post" action="/custos/<%= c.id %>"><input type="hidden" name="acao" value="ativo"><button type="submit" class="botao mini-botao"><%= c.ativo ? 'Pausar' : 'Reativar' %></button></form>
+            <form method="post" action="/custos/<%= c.id %>" onsubmit="return confirm('Excluir este custo? Para só deixar de contar, use Pausar.')"><input type="hidden" name="acao" value="excluir"><button type="submit" class="botao mini-botao perigo">Excluir</button></form>
+          </div>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+
+<section class="cartao">
+  <h2>Por categoria</h2>
+  <% if (!porCategoria.length) { %>
+    <p class="vazio">Aparece aqui quando houver custos ativos.</p>
+  <% } else { %>
+    <% for (const x of porCategoria) { const pct = Math.round((x.valor / total) * 100); %>
+      <div class="meta-barra">
+        <div class="meta-texto"><strong><%= x.nome %></strong> · <%= fmtMoeda(x.valor) %> (<%= pct %>%)</div>
+        <div class="meta-trilho"><div class="meta-feito" style="width: <%= pct %>%"></div></div>
+      </div>
+    <% } %>
+  <% } %>
+  <p class="mini">Custos anuais (ex.: domínio, licença) entram no mês divididos por 12. A receita recorrente é a soma do valor mensal dos contratos ativos.</p>
+</section>
+
+<section class="cartao" id="novo">
+  <h2><%= editar ? 'Editar custo' : 'Novo custo' %></h2>
+  <form method="post" action="/custos<%= editar ? '/' + editar.id : '' %>" class="formulario">
+    <div class="grade-form">
+      <label class="col-4">Descrição<input type="text" name="descricao" maxlength="120" required value="<%= f.descricao || '' %>" placeholder="Ex.: Railway (hospedagem do CRM)"></label>
+      <label>Categoria
+        <select name="categoria">
+          <% for (const [k, v] of Object.entries(CATEGORIAS)) { %><option value="<%= k %>" <%= f.categoria === k ? 'selected' : '' %>><%= v %></option><% } %>
+        </select>
+      </label>
+      <label>Valor (R$)<input type="text" name="valor" inputmode="decimal" required value="<%= f.valor != null ? String(f.valor).replace('.', ',') : '' %>" placeholder="1.500,00"></label>
+      <label>Cobrança
+        <select name="periodicidade">
+          <% for (const [k, v] of Object.entries(PERIODOS)) { %><option value="<%= k %>" <%= f.periodicidade === k ? 'selected' : '' %>><%= v %></option><% } %>
+        </select>
+      </label>
+      <label>Dia do vencimento<input type="number" name="dia_vencimento" min="1" max="31" value="<%= f.dia_vencimento || '' %>"></label>
+      <label class="col-4">Observação<input type="text" name="observacoes" maxlength="500" value="<%= f.observacoes || '' %>" placeholder="Ex.: cartão da empresa, débito automático"></label>
+    </div>
+    <div class="acoes">
+      <button type="submit" class="botao primario"><%= editar ? 'Salvar' : 'Cadastrar custo' %></button>
+      <% if (editar) { %><a class="botao" href="/custos">Cancelar</a><% } %>
+    </div>
+  </form>
+</section>
+<%- include('partials/rodape') %>

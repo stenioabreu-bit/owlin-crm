@@ -55,6 +55,7 @@ SDR e vendedor veem só a própria fila e a base; lead na fila de outra pessoa a
 Operação diária do CS: reuniões de hoje; clientes sem contato há 30+ dias; retornos para hoje/atrasados (e próximos 7 dias); tentativas seguidas sem resposta (alerta a partir da 3ª, vermelho na 5ª — a contagem zera com um "Contato realizado"); briefings pendentes; contratos vencendo em até 30 dias.
 
 #### Painel
+A saudação do topo muda a cada visita, conforme a hora e o dia (ex.: "Pronto(a) pra mais um dia?", "Boa noite, ainda acordado(a)?", "Sextou!"), sempre em linguagem neutra.
 Resumo: clientes ativos, contratos ativos, interações dos últimos 30 dias, contratos vencendo em até 60 dias e últimas interações.
 
 #### Clientes
@@ -132,6 +133,9 @@ Criar usuários, mudar nível, desativar e redefinir senha. Não dá para rebaix
 
 #### Segurança da conta (link "Segurança" na barra lateral)
 Cada usuário ativa ali a **verificação em duas etapas**: instala um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator ou similar), escaneia o QR code e confirma com o código de 6 dígitos. A partir daí o login tem duas etapas: senha + código do aplicativo. Para desativar, a própria senha é exigida.
+
+#### Custos mensais (só Administrador)
+Fica abaixo de Financeiro na barra lateral e só administradores veem. Cadastre cada custo da empresa com descrição, categoria, valor, cobrança (mensal ou anual: o anual entra no mês dividido por 12), dia do vencimento e observação. O topo mostra o custo por mês, a receita recorrente (soma dos contratos ativos), a sobra no mês e quanto os custos pesam sobre a receita; abaixo, o total por categoria. **Pausar** tira o custo do total sem apagar; **Excluir** apaga. Cada mudança fica nos Logs.
 
 #### Backup (só Administrador)
 **Backup → Baixar backup (.zip)** gera, com o CRM em uso, um arquivo com o banco (cópia consistente), anexos, apresentações, planilhas importadas, logs e a chave das credenciais. O arquivo é confidencial: guarde num lugar com acesso restrito e apague as cópias antigas. Baixe toda semana; sem backup em 7 dias, o Painel do administrador mostra o cartão **Backup da semana**. A tela lista os últimos backups baixados (também ficam nos Logs).

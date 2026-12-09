@@ -470,3 +470,4 @@ dialog.janela h2 { margin-top: 0; }
 .resumo-lead { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 6px 0 12px; }
 .resumo-lead .numero { font-size: 26px; font-weight: 700; line-height: 1.1; }
 .abas-fila { margin-bottom: 16px; }
+tr.custo-pausado td { opacity: .55; }

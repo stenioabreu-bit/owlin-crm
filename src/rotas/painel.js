@@ -50,7 +50,8 @@ rotas.get('/', (req, res) => {
     backup: req.session.usuario.nivel === 'admin'
       && !db.prepare("SELECT 1 FROM auditoria WHERE acao = 'baixou backup' AND criado_em >= datetime('now','localtime','-7 days')").get() ? 1 : 0
   };
-  res.render('painel', { titulo: 'Painel', ativo: 'painel', resumo, vencendo, ultimas, pendencias });
+  const ola = require('../saudacao').saudacao(String(req.session.usuario.nome || '').split(' ')[0]);
+  res.render('painel', { titulo: 'Painel', ativo: 'painel', resumo, vencendo, ultimas, pendencias, ola });
 });
 
 module.exports = rotas;

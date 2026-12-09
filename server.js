@@ -145,6 +145,7 @@ app.use(require('./src/rotas/usuarios'));
 app.use(require('./src/rotas/conta'));
 app.use(require('./src/rotas/logs'));
 app.use(require('./src/rotas/backup'));
+app.use(require('./src/rotas/custos'));
 app.use(require('./src/rotas/pdf-builder'));
 
 app.use((req, res) => {

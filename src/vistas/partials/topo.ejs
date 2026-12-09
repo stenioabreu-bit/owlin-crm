@@ -32,6 +32,7 @@
       <%- item('clientes', '/clientes', '👥', 'Clientes') %>
       <%- item('health', '/health-score', '💚', 'Health Score') %>
       <%- item('financeiro', '/financeiro', '💰', 'Financeiro') %>
+      <% if (usuario.nivel === 'admin') { %><%- item('custos', '/custos', '🧾', 'Custos mensais') %><% } %>
       <div class="grupo-menu">Vendas</div>
       <%- item('fila', '/comercial/fila', '📋', 'Minha fila') %>
       <%- item('comercial', '/comercial', '🎯', 'Funil de leads') %>

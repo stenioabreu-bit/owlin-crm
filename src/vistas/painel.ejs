@@ -1,8 +1,5 @@
 <%- include('partials/topo') %>
 <%
-  const primeiroNome = String(usuario.nome || '').split(' ')[0];
-  const hora = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
-  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
   const p = pendencias;
   const cartoes = [
     { n: p.retornos, href: '/agenda', rotulo: 'Retornos para fazer', acao: 'Clientes e leads esperando o seu contato hoje', tipo: 'urgente' },
@@ -16,7 +13,7 @@
 %>
 <header class="cabecalho boas-vindas">
   <div>
-    <h1><%= saudacao %>, <span><%= primeiroNome %></span>.</h1>
+    <h1><%= ola.antes %><span><%= ola.nome %></span><%= ola.depois %></h1>
     <p class="sub"><%= algoPendente ? 'Comece pelos cartões em destaque: é o que pede ação hoje.' : 'Tudo em dia por aqui.' %></p>
   </div>
 </header>
