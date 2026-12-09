@@ -216,7 +216,7 @@
   <% } %>
 
   <% if (podeEditar && ativoNoFunil) { %>
-  <details class="desqualificar" id="desqualificar" <%= lead.status === 'novo' ? '' : '' %>>
+  <details class="desqualificar" id="desqualificar">
     <summary>Desqualificar este lead</summary>
     <form method="post" action="/comercial/<%= lead.id %>/desqualificar" class="formulario">
       <p class="mini">Marque ao menos um motivo. O lead vai para Perdido e fica arquivado (não volta para a base).</p>
