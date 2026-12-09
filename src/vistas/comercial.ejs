@@ -34,12 +34,12 @@
           <% for (const l of col.leads) { %>
             <a class="cartao-lead" href="/comercial/<%= l.id %>" draggable="<%= podeEditar ? 'true' : 'false' %>"
                data-id="<%= l.id %>" data-cliente="<%= l.cliente_id ? '1' : '' %>">
-              <div class="linha-1">
-                <strong><%= l.empresa || l.nome || '(sem nome)' %></strong>
-                <% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>" title="Nota da pesquisa: <%= l.nota %> de 100"><%= l.nota %></span><% } %>
-              </div>
+              <strong class="nome-lead"><%= l.empresa || l.nome || '(sem nome)' %></strong>
               <div class="mini quebra"><%= [l.segmento, l.cidade].filter(Boolean).join(' · ') || '—' %></div>
-              <div class="mini"><%= l.telefone || l.email || 'sem contato' %></div>
+              <div class="rodape-cartao">
+                <% if (l.nota !== null) { %><span class="nota <%= corNota(l.nota) %>" title="Nota da pesquisa: <%= l.nota %> de 100"><%= l.nota %></span><% } %>
+                <span class="mini"><%= l.telefone || l.email || 'sem contato' %></span>
+              </div>
               <% if (l.cliente_id) { %><div class="mini" style="color: var(--ok)">✓ já é cliente</div><% } %>
             </a>
           <% } %>
