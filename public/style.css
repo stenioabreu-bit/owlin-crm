@@ -344,6 +344,9 @@ hr { border: none; border-top: 1px solid var(--borda); }
 .cabecalho .acoes { margin-top: 0; flex-wrap: wrap; align-items: center; }
 
 /* Funil (kanban por etapa) */
+.funil { cursor: grab; }
+.funil.rolando { cursor: grabbing; user-select: none; }
+.funil .cartao-lead { cursor: pointer; }
 .funil { display: grid; grid-template-columns: repeat(7, minmax(215px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
 .coluna-funil { background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; min-height: 200px; transition: border-color .15s; }
 .coluna-funil.alvo { border-color: var(--amarelo); background: rgba(253, 227, 6, .04); }

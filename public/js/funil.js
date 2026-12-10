@@ -1,3 +1,24 @@
+// Funil: segurar e arrastar o fundo (cabeçalhos, espaços, colunas vazias) rola para o lado.
+(function () {
+  const funil = document.querySelector('.funil');
+  if (!funil) return;
+  let x0 = 0, rolagem0 = 0, ativo = false, moveu = false;
+  funil.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('.cartao-lead, a, button, input, select, textarea, label')) return;
+    ativo = true; moveu = false; x0 = e.clientX; rolagem0 = funil.scrollLeft;
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!ativo) return;
+    const dx = e.clientX - x0;
+    if (!moveu && Math.abs(dx) < 4) return;
+    moveu = true;
+    funil.classList.add('rolando');
+    funil.scrollLeft = rolagem0 - dx;
+    e.preventDefault();
+  });
+  window.addEventListener('mouseup', () => { ativo = false; funil.classList.remove('rolando'); });
+})();
+
 // Funil de leads: arrastar um cartão para outra coluna muda a etapa do lead.
 (function () {
   const funil = document.querySelector('.funil');
