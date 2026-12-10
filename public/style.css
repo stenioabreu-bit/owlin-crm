@@ -474,3 +474,23 @@ dialog.janela h2 { margin-top: 0; }
 .resumo-lead .numero { font-size: 26px; font-weight: 700; line-height: 1.1; }
 .abas-fila { margin-bottom: 16px; }
 tr.custo-pausado td { opacity: .55; }
+
+/* Ficha do lead (layout B do modelo): dados do cliente em destaque, abas e janelas */
+.faixa-contato { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.4fr) minmax(220px, 1fr); gap: 24px; border-color: #5a4d00; background: #14120a; }
+.faixa-contato .rotulo { font-size: 12px; color: var(--texto-suave); display: block; }
+.faixa-contato .dono-nome { display: block; font-size: 26px; font-weight: 700; line-height: 1.2; margin: 2px 0 4px; }
+.faixa-contato .vazio-dono { font-size: 16px; font-weight: 600; }
+.faixa-contato .linha-tel { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.faixa-contato .linha-tel .rotulo { min-width: 86px; }
+.faixa-contato .tel-grande { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--texto); }
+.faixa-contato a.tel-grande { color: var(--amarelo); }
+.faixa-contato .bloco-online .linha-tel { margin-bottom: 4px; font-size: 15px; }
+.faixa-resumo { padding-top: 12px; padding-bottom: 12px; }
+.abas { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--borda); margin: 6px 0 14px; }
+.abas button { font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; min-height: 44px; padding: 0 18px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--texto-suave); }
+.abas button:hover { color: var(--texto); }
+.abas button.ativa { color: var(--amarelo); border-bottom-color: var(--amarelo); }
+.contagem-aba { font-size: 11px; background: var(--cartao-2); border-radius: 99px; padding: 1px 8px; margin-left: 4px; color: var(--texto-suave); }
+.painel-aba[hidden] { display: none; }
+dialog.janela .formulario.tabular { margin-bottom: 8px; }
+@media (max-width: 900px) { .faixa-contato { grid-template-columns: 1fr; } }

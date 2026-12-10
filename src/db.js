@@ -340,6 +340,8 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status)');
 // O botão "Chamar no WhatsApp" usa este campo, não o telefone (que muitas vezes é fixo).
 garantirColuna('leads', 'whatsapp', 'TEXT');
 garantirColuna('leads', 'whatsapp_origem', 'TEXT');
+// Segundo número de contato do lead (a ficha mostra os telefones em destaque)
+garantirColuna('leads', 'telefone2', 'TEXT');
 // Apresentação do PDF Builder ligada ao lead (id da pasta em apresentacoes/empresas)
 garantirColuna('leads', 'apresentacao_id', 'TEXT');
 // Por que o lead foi perdido (ex.: "Número inexistente"); some quando o lead volta ao funil

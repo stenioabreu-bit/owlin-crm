@@ -433,11 +433,11 @@ rotas.post('/comercial/:id(\\d+)', requireNivel('equipe'), (req, res, next) => {
   // WhatsApp mudado à mão passa a valer como informado pela equipe
   const origemZap = !c.whatsapp ? null : c.whatsapp === existe.whatsapp ? existe.whatsapp_origem : ORIGEM_MANUAL;
   db.prepare(`
-    UPDATE leads SET cnpj=?, nome=?, empresa=?, telefone=?, whatsapp=?, whatsapp_origem=?, email=?, site=?, instagram=?, facebook=?, linkedin=?,
+    UPDATE leads SET cnpj=?, nome=?, empresa=?, telefone=?, telefone2=?, whatsapp=?, whatsapp_origem=?, email=?, site=?, instagram=?, facebook=?, linkedin=?,
       youtube=?, tiktok=?, google_business=?, rede_outra=?, origem=?, segmento=?, cidade=?, estado=?,
       observacoes=?, responsavel_id=?, atualizado_em=datetime('now','localtime')
     WHERE id=?
-  `).run(c.cnpj, c.nome, c.empresa, c.telefone, c.whatsapp, origemZap, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
+  `).run(c.cnpj, c.nome, c.empresa, c.telefone, (req.body.telefone2 || '').trim() || null, c.whatsapp, origemZap, c.email, c.site, c.instagram, c.facebook, c.linkedin, c.youtube,
     c.tiktok, c.google_business, c.rede_outra, c.origem, c.segmento, c.cidade, c.estado, c.observacoes,
     responsavel, req.params.id);
   req.session.flash = 'Lead atualizado.';

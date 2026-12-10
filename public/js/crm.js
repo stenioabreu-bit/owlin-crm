@@ -33,3 +33,42 @@ document.addEventListener('click', (e) => {
   if (a && abrirQuadroDoLink(a.getAttribute('href'))) e.preventDefault();
 });
 abrirQuadroDoLink(location.hash);
+
+// Ficha do lead: abas, janelas (registrar tentativa, agendar reunião) e links de âncora.
+(function () {
+  const abas = document.querySelectorAll('.abas [data-aba]');
+  if (!abas.length) return;
+  const paineis = document.querySelectorAll('.painel-aba');
+  function mostrarAba(nome) {
+    abas.forEach((b) => b.classList.toggle('ativa', b.dataset.aba === nome));
+    paineis.forEach((p) => { p.hidden = p.dataset.aba !== nome; });
+  }
+  abas.forEach((b) => b.addEventListener('click', () => { mostrarAba(b.dataset.aba); history.replaceState(null, '', '#aba-' + b.dataset.aba); }));
+  // Vai para o elemento do hash: abre a janela, ou a aba que o contém
+  function irPara(hash) {
+    if (!hash || hash.length < 2) return false;
+    const id = decodeURIComponent(hash.slice(1));
+    if (id.startsWith('aba-')) { mostrarAba(id.slice(4)); return true; }
+    const alvo = document.getElementById(id);
+    if (!alvo) return false;
+    if (alvo.tagName === 'DIALOG') { if (!alvo.open) alvo.showModal(); return true; }
+    const painel = alvo.closest('.painel-aba');
+    if (painel) mostrarAba(painel.dataset.aba);
+    if (alvo.tagName === 'DETAILS') alvo.open = true;
+    alvo.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  mostrarAba('visao');
+  document.addEventListener('click', (e) => {
+    const abrir = e.target.closest('[data-abrir]');
+    if (abrir) { const d = document.getElementById(abrir.dataset.abrir); if (d && d.showModal) d.showModal(); return; }
+    const fechar = e.target.closest('[data-fechar]');
+    if (fechar) { const d = fechar.closest('dialog'); if (d) d.close(); return; }
+    if (e.target.tagName === 'DIALOG') { e.target.close(); return; } // clique no fundo
+    const a = e.target.closest('a[href^="#"]');
+    if (a && irPara(a.getAttribute('href'))) e.preventDefault();
+  });
+  const auto = document.querySelector('dialog[data-abrir-auto]');
+  if (auto && auto.showModal) auto.showModal();
+  else if (location.hash) irPara(location.hash);
+})();
